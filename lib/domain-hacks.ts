@@ -1,10 +1,6 @@
-import tldsData from '../data/iana-tld.json';
+import { tlds as tldsData, type TLD as TldInfo } from '@/data/tlds';
 
-export interface TldInfo {
-    domain: string;
-    type: string;
-    tldManager: string;
-}
+export type { TldInfo };
 
 export interface DomainHack {
     id: string;
@@ -20,12 +16,18 @@ export interface DomainHack {
     url: string;             // clickable full URL
 }
 
-// Build map of TLDs for fast lookup
-const tldMap = new Map<string, TldInfo>();
-(tldsData as TldInfo[]).forEach(item => {
-    const ext = item.domain.toLowerCase().replace(/^\.+/, "");
-    tldMap.set(ext, item);
-});
+let tldMapCache: Map<string, TldInfo> | null = null;
+
+function getTldMap(): Map<string, TldInfo> {
+    if (!tldMapCache) {
+        tldMapCache = new Map<string, TldInfo>();
+        for (const item of tldsData) {
+            const ext = item.domain.toLowerCase().replace(/^\.+/, "");
+            tldMapCache.set(ext, item);
+        }
+    }
+    return tldMapCache;
+}
 
 /**
  * Generates all valid domain hacks for a given text input.
@@ -50,6 +52,7 @@ export function generateDomainHacks(inputQuery: string): DomainHack[] {
     const word = clean.replace(/[^a-z0-9]/g, "");
     if (word.length < 3) return [];
 
+    const tldMap = getTldMap();
     const hacks: DomainHack[] = [];
     const seen = new Set<string>();
 
