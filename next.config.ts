@@ -2,8 +2,19 @@ import type { NextConfig } from "next";
 import path from "path";
 
 const nextConfig: NextConfig = {
+  compress: true,
+  poweredByHeader: false,
   turbopack: {
     root: __dirname,
+    resolveAlias: {
+      // Strip legacy Next.js polyfills for modern Baseline browsers in Turbopack builds
+      "next/dist/build/polyfills/polyfill-module": "./lib/empty-polyfill.js",
+      "next/dist/build/polyfills/polyfill-module.js": "./lib/empty-polyfill.js",
+      "next/dist/build/polyfills/polyfill-nomodule": "./lib/empty-polyfill.js",
+      "next/dist/build/polyfills/polyfill-nomodule.js": "./lib/empty-polyfill.js",
+      "next/dist/build/polyfills/object.assign/polyfill": "./lib/empty-polyfill.js",
+      "next/dist/build/polyfills/object.assign/polyfill.js": "./lib/empty-polyfill.js",
+    },
   },
   webpack: (config) => {
     config.resolve = config.resolve || {};
