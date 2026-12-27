@@ -7,47 +7,52 @@ export interface TLD {
     status?: string;
 }
 
-export interface NameServerInfo {
-    host: string;
-    ips: string[];
-}
-
-export interface TLDDetail {
-    domain: string;
-    title: string;
-    type: string;
-    status?: string;
-    sponsoringOrg: string;
-    adminContact: string;
-    techContact: string;
-    nameServers: NameServerInfo[];
-    registryUrl: string | null;
-    whoisServer: string | null;
-    rdapServer: string | null;
-    registrationDate: string | null;
-    lastUpdated: string | null;
-    scrapedAt: string;
+export interface TldCounts {
+    total: number;
+    generic: number;
+    countryCode: number;
+    sponsored: number;
+    active: number;
+    retired: number;
 }
 
 export const tlds: TLD[] = tldData;
 
-// Synchronously or dynamically read iana-tld-details.json if available
-import detailsDataRaw from './iana-tld-details.json' with { type: 'json' };
+let tldMapCache: Map<string, TLD> | null = null;
 
-const detailsList: TLDDetail[] = (detailsDataRaw as TLDDetail[]) || [];
-const detailsMap: Record<string, TLDDetail> = {};
-
-detailsList.forEach(item => {
-    if (item && item.domain) {
-        detailsMap[item.domain.toLowerCase().replace(/^\./, '')] = item;
+export function getTldByDomain(domain: string): TLD | undefined {
+    if (!tldMapCache) {
+        tldMapCache = new Map<string, TLD>();
+        for (const t of tlds) {
+            tldMapCache.set(t.domain.toLowerCase().replace(/^\./, ''), t);
+        }
     }
-});
-
-export function getTldDetail(domain: string): TLDDetail | null {
-    const clean = domain.toLowerCase().replace(/^\./, '');
-    return detailsMap[clean] || null;
+    return tldMapCache.get(domain.toLowerCase().replace(/^\./, ''));
 }
 
-export function getAllTldDetails(): TLDDetail[] {
-    return detailsList;
+export function getTldCounts(): TldCounts {
+    let generic = 0;
+    let countryCode = 0;
+    let sponsored = 0;
+    let active = 0;
+    let retired = 0;
+
+    for (const t of tlds) {
+        if (t.type === 'generic') generic++;
+        else if (t.type === 'country-code') countryCode++;
+        else if (t.type === 'sponsored') sponsored++;
+
+        const status = (t.status || 'active').toLowerCase();
+        if (status === 'active') active++;
+        else if (status === 'retired') retired++;
+    }
+
+    return {
+        total: tlds.length,
+        generic,
+        countryCode,
+        sponsored,
+        active,
+        retired,
+    };
 }
