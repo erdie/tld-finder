@@ -2,45 +2,25 @@ import Link from "next/link"
 import { SearchForm } from "@/components/search-form"
 import { ThemeToggle } from "@/components/theme-toggle"
 import { SiteFooter } from "@/components/site-footer"
-import { tlds } from "@/data/tlds"
+import { getTldCounts, tlds } from "@/data/tlds"
 import type { Metadata } from "next"
 import { getBaseUrl } from "@/lib/site-config"
 import { MaterialIcon } from "@/components/ui/material-icon"
 
-interface PageProps {
-    searchParams: Promise<{ q?: string; domain?: string }>;
-}
+const baseUrl = getBaseUrl();
 
-export async function generateMetadata({ searchParams }: PageProps): Promise<Metadata> {
-    const { q, domain } = await searchParams;
-    const baseUrl = getBaseUrl();
-    const queryTerm = q || domain || "";
-
-    if (queryTerm) {
-        return {
-            title: `Search results for "${queryTerm}" | TLD Finder`,
-            description: `Explore top-level domain extensions, registry operators, and WHOIS/RDAP results matching "${queryTerm}".`,
-            alternates: {
-                canonical: baseUrl,
-            },
-            robots: {
-                index: true,
-                follow: true,
-            },
-        };
-    }
-
-    return {
-        title: "TLD Finder — Top-Level Domain Registry Directory & WHOIS Lookup",
-        description: "Search and inspect 1,500+ top-level domain (TLD) extensions, explore delegation records, find registry managers, and run live WHOIS & RDAP queries.",
-        alternates: {
-            canonical: baseUrl,
-        },
-    };
-}
+export const metadata: Metadata = {
+    title: "TLD Finder — Top-Level Domain Registry Directory & WHOIS Lookup",
+    description: "Search and inspect 1,500+ top-level domain (TLD) extensions, explore delegation records, find registry managers, and run live WHOIS & RDAP queries.",
+    alternates: {
+        canonical: baseUrl,
+    },
+};
 
 export default function Home() {
-    const baseUrl = getBaseUrl();
+    const counts = getTldCounts();
+    const initialTlds = tlds.slice(0, 16);
+
     const homeJsonLd = {
         "@context": "https://schema.org",
         "@type": "WebPage",
@@ -84,20 +64,19 @@ export default function Home() {
                 </div>
             </header>
 
-
             <main className="container py-6 md:py-10 mx-auto flex-1">
                 <div className="mx-auto max-w-6xl space-y-10 px-4 sm:px-6">
                     {/* Hero Section */}
                     <div className="space-y-4 text-center max-w-3xl mx-auto">
                         {/* M3 Assist Chip */}
-                        <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-secondary-container text-on-secondary-container text-xs font-medium border border-outline-variant/40 shadow-xs transition-all duration-200 hover:shadow-elevation-1">
+                        <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-secondary-container text-on-secondary-container text-xs font-medium border border-outline-variant/40 shadow-xs transition-shadow duration-200 hover:shadow-elevation-1">
                             <span className="h-2 w-2 rounded-full bg-primary animate-pulse" />
                             <span>
-                                <strong className="font-bold">{tlds.length}</strong> TLDs registered in the{" "}
-                                <a 
-                                    href="https://www.iana.org/" 
-                                    target="_blank" 
-                                    rel="noopener noreferrer" 
+                                <strong className="font-bold">{counts.total}</strong> TLDs registered in the{" "}
+                                <a
+                                    href="https://www.iana.org/"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
                                     className="font-semibold text-primary hover:underline"
                                 >
                                     IANA Root Zone
@@ -110,21 +89,21 @@ export default function Home() {
                         </h1>
 
                         <p className="text-muted-foreground text-base sm:text-lg font-normal max-w-xl mx-auto leading-relaxed">
-                            Find out who runs the web's top-level domains, check live WHOIS &amp; RDAP availability, and generate creative domain hacks.
+                            Find out who runs the web&apos;s top-level domains, check live WHOIS &amp; RDAP availability, and generate creative domain hacks.
                         </p>
                     </div>
 
-                    <SearchForm />
+                    <SearchForm initialTlds={initialTlds} counts={counts} />
 
                     {/* SEO Informational Section - Material Design 3 Soft Cards */}
-                    <section aria-label="About TLD Finder & Domain Search" className="pt-8 space-y-6">
+                    <section aria-label="About TLD Finder & Domain Search" className="pt-8 space-y-6 m3-section-deferred">
                         <div className="flex items-center gap-2 text-foreground">
                             <MaterialIcon name="info" className="text-[20px] text-primary" />
                             <h2 className="text-lg font-bold tracking-tight">About Top-Level Domain Extensions &amp; Registry Operators</h2>
                         </div>
-                        
+
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                            <div className="bg-surface-container-low hover:bg-surface-container rounded-3xl p-6 sm:p-7 space-y-3 shadow-xs hover:shadow-elevation-1 transition-all duration-300">
+                            <div className="bg-surface-container-low hover:bg-surface-container rounded-3xl p-6 sm:p-7 space-y-3 shadow-xs hover:shadow-elevation-1 transition-colors duration-200">
                                 <div className="flex items-start justify-between gap-4">
                                     <div className="space-y-1.5 flex-1">
                                         <h3 className="font-bold text-foreground text-base tracking-tight">
@@ -140,8 +119,8 @@ export default function Home() {
                                     </div>
                                 </div>
                             </div>
-                            
-                            <div className="bg-surface-container-low hover:bg-surface-container rounded-3xl p-6 sm:p-7 space-y-3 shadow-xs hover:shadow-elevation-1 transition-all duration-300">
+
+                            <div className="bg-surface-container-low hover:bg-surface-container rounded-3xl p-6 sm:p-7 space-y-3 shadow-xs hover:shadow-elevation-1 transition-colors duration-200">
                                 <div className="flex items-start justify-between gap-4">
                                     <div className="space-y-1.5 flex-1">
                                         <h3 className="font-bold text-foreground text-base tracking-tight">
@@ -166,5 +145,3 @@ export default function Home() {
         </div>
     )
 }
-
-
