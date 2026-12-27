@@ -1,8 +1,21 @@
 import "@/app/globals.css"
+import { Google_Sans_Flex, Google_Sans_Code } from "next/font/google"
 import { ThemeProvider } from "@/components/theme-provider"
 import { WebMCPProvider } from "@/components/webmcp-provider"
 import type { Metadata, Viewport } from "next"
 import { getBaseUrl } from "@/lib/site-config"
+
+const googleSansFlex = Google_Sans_Flex({
+    subsets: ["latin"],
+    display: "swap",
+    variable: "--font-sans",
+})
+
+const googleSansCode = Google_Sans_Code({
+    subsets: ["latin"],
+    display: "swap",
+    variable: "--font-mono",
+})
 
 const baseUrl = getBaseUrl();
 
@@ -111,31 +124,12 @@ export default function RootLayout({
     children: React.ReactNode
 }) {
     return (
-        <html lang="en" className="dark" suppressHydrationWarning>
+        <html
+            lang="en"
+            className={`dark ${googleSansFlex.variable} ${googleSansCode.variable}`}
+            suppressHydrationWarning
+        >
             <head>
-                {/* High Priority Font Preload */}
-                <link
-                    rel="preload"
-                    href="/fonts/material-symbols-rounded.woff2"
-                    as="font"
-                    type="font/woff2"
-                    crossOrigin="anonymous"
-                />
-
-                {/* Google Fonts Preconnect & DNS-Prefetch */}
-                <link rel="preconnect" href="https://fonts.googleapis.com" />
-                <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-                <link rel="dns-prefetch" href="https://fonts.googleapis.com" />
-                <link rel="dns-prefetch" href="https://fonts.gstatic.com" />
-
-                <link
-                    rel="stylesheet"
-                    href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=swap"
-                />
-                <link
-                    rel="stylesheet"
-                    href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:wght@400..700&family=Google+Sans+Code:wght@400..700&display=swap"
-                />
                 {/* LLM & Agentic Discovery links */}
                 <link rel="alternate" type="text/markdown" href="/llms.txt" title="LLM Content" />
                 <link rel="alternate" type="text/markdown" href="/llms-full.txt" title="Full LLM Content" />
@@ -156,8 +150,6 @@ export default function RootLayout({
                     {children}
                 </ThemeProvider>
             </body>
-
-
         </html>
     )
 }
