@@ -1,7 +1,8 @@
 import { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { getTldDetail, tlds, TLDDetail, TLD } from '@/data/tlds';
+import { getTldByDomain, tlds } from '@/data/tlds';
+import { getTldDetail, type TLDDetail } from '@/data/tld-details';
 import { TldDetailClient } from '@/components/tld-detail-client';
 import { AiRegistryPopover } from '@/components/ai-registry-popover';
 import { Badge } from '@/components/ui/badge';
@@ -9,7 +10,6 @@ import { MaterialIcon } from '@/components/ui/material-icon';
 import { SiteFooter } from '@/components/site-footer';
 import { WavyDivider } from '@/components/ui/wavy-divider';
 import { ThemeToggle } from '@/components/theme-toggle';
-import { scrapeTldDetail } from '@/scripts/scrape-details';
 import { getBaseUrl } from '@/lib/site-config';
 
 interface PageProps {
@@ -31,7 +31,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     const { domain: rawDomain } = await params;
     const cleanDomain = normalizeDomain(rawDomain);
     const detail = getTldDetail(cleanDomain);
-    const tldBasic = tlds.find(t => t.domain.toLowerCase().replace(/^\./, '') === cleanDomain);
+    const tldBasic = getTldByDomain(cleanDomain);
     const baseUrl = getBaseUrl();
     
     // Find TLD meta
@@ -103,12 +103,13 @@ export default async function TldDetailPage({ params }: PageProps) {
     const cleanDomain = normalizeDomain(rawDomain);
     const baseUrl = getBaseUrl();
 
-    const tldBasic = tlds.find(t => t.domain.toLowerCase().replace(/^\./, '') === cleanDomain);
+    const tldBasic = getTldByDomain(cleanDomain);
     let detail: TLDDetail | null = getTldDetail(cleanDomain);
 
     // If detail isn't in pre-rendered cache, try fetching on the fly
     if (!detail && tldBasic) {
         try {
+            const { scrapeTldDetail } = await import('@/scripts/scrape-details');
             detail = await scrapeTldDetail(cleanDomain);
         } catch (err) {
             console.warn(`Could not scrape live detail for .${cleanDomain}:`, err);
@@ -401,7 +402,7 @@ export default async function TldDetailPage({ params }: PageProps) {
 
                     {/* Authoritative Name Servers */}
                     {detail?.nameServers && detail.nameServers.length > 0 && (
-                        <section className="space-y-4">
+                        <section className="space-y-4 m3-section-deferred">
                             <h2 className="text-xl font-bold flex items-center gap-2 text-foreground">
                                 <MaterialIcon name="dns" className="text-[20px] text-primary" />
                                 Authoritative Name Servers ({detail.nameServers.length})
@@ -442,7 +443,7 @@ export default async function TldDetailPage({ params }: PageProps) {
 
                     {/* Related TLDs Cross-linking for SEO */}
                     {relatedTlds.length > 0 && (
-                        <section className="space-y-4 pt-4 border-t border-surface-container-highest/60">
+                        <section className="space-y-4 pt-4 border-t border-surface-container-highest/60 m3-section-deferred">
                             <h2 className="text-lg font-bold flex items-center gap-2 text-foreground">
                                 <MaterialIcon name="layers" className="text-[20px] text-primary" />
                                 Explore Related Top-Level Domains
@@ -454,7 +455,8 @@ export default async function TldDetailPage({ params }: PageProps) {
                                         <Link 
                                             key={idx}
                                             href={`/tld/${clean}`}
-                                            className="p-3.5 bg-surface-container-low hover:bg-surface-container rounded-2xl transition-all duration-200 ease-[cubic-bezier(0.2,0,0,1)] active:scale-95 text-center space-y-1 group shadow-xs hover:shadow-elevation-1"
+                                            prefetch={false}
+                                            className="p-3.5 bg-surface-container-low hover:bg-surface-container rounded-2xl transition-colors duration-200 ease-[cubic-bezier(0.2,0,0,1)] active:scale-95 text-center space-y-1 group shadow-xs hover:shadow-elevation-1"
                                         >
                                             <span className="font-mono font-bold text-sm text-foreground group-hover:text-primary transition-colors block">
                                                 .{clean}
