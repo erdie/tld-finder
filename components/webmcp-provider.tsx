@@ -1,8 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { tlds, TLD } from "@/data/tlds";
-import { generateDomainHacks } from "@/lib/domain-hacks";
+import type { TLD } from "@/data/tlds";
 
 function filterTldsInternal(
     allTlds: TLD[],
@@ -34,9 +33,9 @@ function filterTldsInternal(
 
 /**
  * WebMCPProvider
- * Registers WebMCP (Web Model Context Protocol) tools on document.modelContext / navigator.modelContext
- * to enable AI agents and Agentic Browsers (Chrome 150+, Lighthouse Agentic Browsing) to interact
- * directly with TLD Finder via structured JSON-schema tools.
+ * Registers WebMCP tools lazily only when document.modelContext / navigator.modelContext exists.
+ * Heavy data and generator modules are imported on demand inside execute() so standard browsers
+ * download zero extra bytes.
  */
 export function WebMCPProvider() {
     useEffect(() => {
@@ -71,6 +70,7 @@ export function WebMCPProvider() {
                 },
                 execute: async (args: { query?: string; type?: string; assignment?: string } = {}) => {
                     const { query = "", type = "all", assignment = "all" } = args;
+                    const { tlds } = await import("@/data/tlds");
                     const results = filterTldsInternal(tlds, query, type, assignment);
                     return {
                         content: [
@@ -82,7 +82,7 @@ export function WebMCPProvider() {
                                         domain: t.domain,
                                         type: t.type,
                                         tldManager: t.tldManager,
-                                        url: `https://tld-finder.netlify.app/tld/${t.domain.replace(/^\./, '')}`
+                                        url: `${window.location.origin}/tld/${t.domain.replace(/^\./, '')}`
                                     }))
                                 }, null, 2)
                             }
@@ -153,6 +153,7 @@ export function WebMCPProvider() {
                 },
                 execute: async (args: { keyword: string }) => {
                     const { keyword } = args;
+                    const { generateDomainHacks } = await import("@/lib/domain-hacks");
                     const hacks = generateDomainHacks(keyword);
                     return {
                         content: [
