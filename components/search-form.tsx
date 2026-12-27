@@ -1,17 +1,55 @@
 "use client"
 
 import * as React from "react"
-import type { TLD } from "@/data/tlds"
-import { tlds } from "@/data/tlds"
+import dynamic from "next/dynamic"
+import type { TLD, TldCounts } from "@/data/tlds"
+import type { DomainHack } from "@/lib/domain-hacks"
 import { TldList } from "@/components/tld-list"
-import { DomainHacks, DomainHacksSkeleton } from "@/components/domain-hacks"
-import { generateDomainHacks, type DomainHack } from "@/lib/domain-hacks"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Checkbox } from "@/components/ui/checkbox"
-import { Label } from "@/components/ui/label"
 import { Button } from "@/components/ui/button"
-import { Badge } from "@/components/ui/badge"
 import { MaterialIcon } from "@/components/ui/material-icon"
+
+const DomainHacks = dynamic(
+    () => import("@/components/domain-hacks").then((m) => m.DomainHacks),
+    { ssr: false }
+)
+
+const SearchFilterPanel = dynamic(
+    () => import("@/components/search-filter-panel").then((m) => m.SearchFilterPanel),
+    { ssr: false }
+)
+
+interface IndexedTLD extends TLD {
+    _domainLower: string;
+    _managerLower: string;
+    _typeLower: string;
+    _statusLower: string;
+}
+
+function indexTlds(list: TLD[]): IndexedTLD[] {
+    return list.map((t) => ({
+        ...t,
+        _domainLower: t.domain.toLowerCase(),
+        _managerLower: t.tldManager.toLowerCase(),
+        _typeLower: t.type.toLowerCase(),
+        _statusLower: (t.status || "active").toLowerCase(),
+    }));
+}
+
+let cachedFullIndex: IndexedTLD[] | null = null;
+let fullIndexPromise: Promise<IndexedTLD[]> | null = null;
+
+function loadFullTldIndex(): Promise<IndexedTLD[]> {
+    if (cachedFullIndex) return Promise.resolve(cachedFullIndex);
+    if (!fullIndexPromise) {
+        fullIndexPromise = import("@/data/tlds").then((mod) => {
+            cachedFullIndex = indexTlds(mod.tlds);
+            return cachedFullIndex;
+        });
+    }
+    return fullIndexPromise;
+}
+
+let cachedDomainHacksGen: ((q: string) => DomainHack[]) | null = null;
 
 function cleanDomainInput(input: string): string {
     return input
@@ -28,47 +66,50 @@ function isDomainQuery(q: string): boolean {
     const parts = clean.split(".").filter(Boolean);
     if (parts.length < 2) return false;
     const tldPart = parts[parts.length - 1];
-    // TLD extension must be at least 2 characters (e.g. .co, .id, .com, .ai)
     return tldPart.length >= 2;
 }
 
 function filterTlds(
-    allTlds: TLD[],
+    allTlds: IndexedTLD[],
     query: string,
     type: string,
     statusFilter: string,
     byExtensions: boolean,
     byManagers: boolean
-): TLD[] {
+): IndexedTLD[] {
     const trimmedQuery = query.trim().toLowerCase();
+    const typeLower = type && type !== "all" ? type.toLowerCase() : "";
+    const statusLower = statusFilter && statusFilter !== "all" ? statusFilter.toLowerCase() : "";
     const isExtensionOnly = trimmedQuery.startsWith(".") || (byExtensions && !byManagers);
 
+    if (!trimmedQuery && !typeLower && !statusLower) {
+        return allTlds;
+    }
+
     const filtered = allTlds.filter((tld) => {
-        const matchesType = type && type !== "all" ? tld.type.toLowerCase() === type.toLowerCase() : true;
+        if (typeLower && tld._typeLower !== typeLower) return false;
+        if (statusLower && tld._statusLower !== statusLower) return false;
 
-        const tldStatus = (tld.status || "active").toLowerCase();
-        const matchesStatus = statusFilter && statusFilter !== "all" ? tldStatus === statusFilter.toLowerCase() : true;
-
-        let matchesQuery = true;
         if (trimmedQuery) {
             if (isExtensionOnly) {
-                matchesQuery = tld.domain.toLowerCase().includes(trimmedQuery);
-            } else if (byManagers) {
-                matchesQuery = tld.tldManager.toLowerCase().includes(trimmedQuery);
-            } else {
-                matchesQuery =
-                    tld.domain.toLowerCase().includes(trimmedQuery) ||
-                    tld.tldManager.toLowerCase().includes(trimmedQuery);
+                return tld._domainLower.includes(trimmedQuery);
             }
+            if (byManagers) {
+                return tld._managerLower.includes(trimmedQuery);
+            }
+            return (
+                tld._domainLower.includes(trimmedQuery) ||
+                tld._managerLower.includes(trimmedQuery)
+            );
         }
 
-        return matchesType && matchesStatus && matchesQuery;
+        return true;
     });
 
     if (trimmedQuery) {
         filtered.sort((a, b) => {
-            const aDom = a.domain.toLowerCase();
-            const bDom = b.domain.toLowerCase();
+            const aDom = a._domainLower;
+            const bDom = b._domainLower;
 
             if (aDom === trimmedQuery && bDom !== trimmedQuery) return -1;
             if (bDom === trimmedQuery && aDom !== trimmedQuery) return 1;
@@ -85,7 +126,13 @@ function filterTlds(
     return filtered;
 }
 
-export function SearchForm() {
+interface SearchFormProps {
+    initialTlds: TLD[];
+    counts: TldCounts;
+}
+
+export function SearchForm({ initialTlds, counts }: SearchFormProps) {
+    const [fullTlds, setFullTlds] = React.useState<IndexedTLD[] | null>(() => cachedFullIndex);
     const [query, setQuery] = React.useState("")
     const [type, setType] = React.useState("all")
     const [statusFilter, setStatusFilter] = React.useState("all")
@@ -99,30 +146,70 @@ export function SearchForm() {
     const [isWhoisMode, setIsWhoisMode] = React.useState(false)
     const [whoisResult, setWhoisResult] = React.useState<any>(null)
     const [whoisError, setWhoisError] = React.useState<string | null>(null)
+    const [domainHacks, setDomainHacks] = React.useState<DomainHack[]>([])
+
+    const indexedInitial = React.useMemo(() => indexTlds(initialTlds), [initialTlds]);
+
+    const ensureFullIndexLoaded = React.useCallback(() => {
+        if (fullTlds) return;
+        loadFullTldIndex().then((loaded) => {
+            setFullTlds(loaded);
+        });
+    }, [fullTlds]);
+
+    // Preload the full TLD index during browser idle time after initial paint
+    // so searching/scrolling is 0ms instant without blocking initial load.
+    React.useEffect(() => {
+        if (fullTlds) return;
+        if (typeof window !== "undefined" && "requestIdleCallback" in window) {
+            const id = (window as any).requestIdleCallback(() => {
+                ensureFullIndexLoaded();
+            }, { timeout: 1500 });
+            return () => (window as any).cancelIdleCallback(id);
+        }
+        const timer = setTimeout(ensureFullIndexLoaded, 400);
+        return () => clearTimeout(timer);
+    }, [fullTlds, ensureFullIndexLoaded]);
 
     const trimmedQuery = query.trim();
     const isDomainSearch = isDomainQuery(trimmedQuery);
+    const hasActiveFilters = type !== "all" || statusFilter !== "all" || protocol !== "auto" || byExtensions || byManagers;
 
-    // Synchronous 0ms computed results & hacks on the exact same render frame
+    // Trigger immediate full index load if user searches or filters before idle preload finishes
+    React.useEffect(() => {
+        if ((trimmedQuery || hasActiveFilters || showAdvanced) && !fullTlds) {
+            ensureFullIndexLoaded();
+        }
+    }, [trimmedQuery, hasActiveFilters, showAdvanced, fullTlds, ensureFullIndexLoaded]);
+
+    const activeDataset = fullTlds || indexedInitial;
+
     const results = React.useMemo(() => {
         if (isDomainSearch) return [];
-        return filterTlds(tlds, trimmedQuery, type, statusFilter, byExtensions, byManagers);
-    }, [trimmedQuery, type, statusFilter, byExtensions, byManagers, isDomainSearch]);
+        return filterTlds(activeDataset, trimmedQuery, type, statusFilter, byExtensions, byManagers);
+    }, [activeDataset, trimmedQuery, type, statusFilter, byExtensions, byManagers, isDomainSearch]);
 
-    const domainHacks = React.useMemo(() => {
-        if (isDomainSearch || !trimmedQuery) return [];
-        return generateDomainHacks(trimmedQuery);
+    // Lazy-load domain-hacks generator only when the user actually enters a keyword
+    React.useEffect(() => {
+        if (isDomainSearch || !trimmedQuery || trimmedQuery.startsWith(".")) {
+            setDomainHacks([]);
+            return;
+        }
+        if (cachedDomainHacksGen) {
+            setDomainHacks(cachedDomainHacksGen(trimmedQuery));
+            return;
+        }
+        let cancelled = false;
+        import("@/lib/domain-hacks").then((mod) => {
+            cachedDomainHacksGen = mod.generateDomainHacks;
+            if (!cancelled) {
+                setDomainHacks(mod.generateDomainHacks(trimmedQuery));
+            }
+        });
+        return () => {
+            cancelled = true;
+        };
     }, [trimmedQuery, isDomainSearch]);
-
-    // Precomputed TLD category counts for live filter options
-    const totalTldsCount = tlds.length;
-    const genericCount = React.useMemo(() => tlds.filter(t => t.type === 'generic').length, []);
-    const countryCodeCount = React.useMemo(() => tlds.filter(t => t.type === 'country-code').length, []);
-    const sponsoredCount = React.useMemo(() => tlds.filter(t => t.type === 'sponsored').length, []);
-    const activeCount = React.useMemo(() => tlds.filter(t => (t.status || 'active').toLowerCase() === 'active').length, []);
-    const retiredCount = React.useMemo(() => tlds.filter(t => t.status?.toLowerCase() === 'retired').length, []);
-
-    const hasActiveFilters = type !== "all" || statusFilter !== "all" || protocol !== "auto" || byExtensions || byManagers;
 
     // Read initial query string on mount & popstate
     React.useEffect(() => {
@@ -130,6 +217,9 @@ export function SearchForm() {
             if (typeof window !== "undefined") {
                 const params = new URLSearchParams(window.location.search);
                 const urlQuery = params.get("domain") || params.get("q") || "";
+                if (urlQuery) {
+                    ensureFullIndexLoaded();
+                }
                 setQuery(urlQuery);
             }
         };
@@ -144,7 +234,15 @@ export function SearchForm() {
                 window.removeEventListener("popstate", syncFromUrl);
             }
         };
-    }, []);
+    }, [ensureFullIndexLoaded]);
+
+    // Update page title dynamically for active search/lookup queries while keeping / statically prerendered
+    React.useEffect(() => {
+        if (typeof document === "undefined") return;
+        document.title = trimmedQuery
+            ? `Search results for "${trimmedQuery}" | TLD Finder`
+            : "TLD Finder — Top-Level Domain Registry Directory & WHOIS Lookup";
+    }, [trimmedQuery]);
 
     // WHOIS / RDAP async fetch & URL synchronization with race condition protection
     React.useEffect(() => {
@@ -157,12 +255,11 @@ export function SearchForm() {
             setWhoisResult(null);
             setWhoisError(null);
 
-            // Sync URL query string to ?domain=domainname.com
             if (typeof window !== "undefined") {
                 const currentParams = new URLSearchParams(window.location.search);
                 if (currentParams.get("domain") !== targetDomain) {
                     const newUrl = `${window.location.pathname}?domain=${encodeURIComponent(targetDomain)}`;
-                    window.history.replaceState(null, '', newUrl);
+                    window.history.replaceState(null, "", newUrl);
                 }
             }
 
@@ -184,7 +281,7 @@ export function SearchForm() {
                         setWhoisResult(data);
                     }
                 } catch (err: any) {
-                    if (isCancelled || err.name === 'AbortError') return;
+                    if (isCancelled || err.name === "AbortError") return;
                     setWhoisError(err.message || "An unexpected error occurred during domain lookup.");
                 } finally {
                     if (!isCancelled) {
@@ -206,7 +303,6 @@ export function SearchForm() {
         setWhoisError(null);
         setIsLoading(false);
 
-        // Debounced URL sync to avoid spamming history during fast typing
         const urlTimer = setTimeout(() => {
             if (typeof window !== "undefined") {
                 const currentParams = new URLSearchParams(window.location.search);
@@ -230,7 +326,7 @@ export function SearchForm() {
                 if (updated) {
                     const searchStr = currentParams.toString();
                     const newUrl = `${window.location.pathname}${searchStr ? `?${searchStr}` : ""}`;
-                    window.history.replaceState(null, '', newUrl);
+                    window.history.replaceState(null, "", newUrl);
                 }
             }
         }, 200);
@@ -238,10 +334,12 @@ export function SearchForm() {
         return () => clearTimeout(urlTimer);
     }, [query, protocol]);
 
-    const handleSelectHack = (hackDomain: string) => {
+    const handleSelectHack = React.useCallback((hackDomain: string) => {
         setQuery(hackDomain);
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-    };
+        window.scrollTo({ top: 0, behavior: "smooth" });
+    }, []);
+
+    const displayMatchingCount = !fullTlds && !trimmedQuery && !hasActiveFilters ? counts.total : results.length;
 
     return (
         <div className="space-y-6">
@@ -255,22 +353,26 @@ export function SearchForm() {
                     method="GET"
                     {...({
                         toolname: "search_tlds",
-                        tooldescription: "Search 1,500+ IANA top-level domains by extension or registry manager, or perform live RDAP/WHOIS domain lookup"
+                        tooldescription: "Search 1,500+ IANA top-level domains by extension or registry manager, or perform live RDAP/WHOIS domain lookup",
                     } as any)}
-                    className="relative flex items-center bg-surface-container-high hover:bg-surface-container-highest transition-all duration-300 ease-m3-emphasized rounded-full border border-outline-variant/60 shadow-elevation-1 focus-within:shadow-elevation-2 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/15 px-4 h-14 group"
+                    className="relative flex items-center bg-surface-container-high hover:bg-surface-container-highest transition-colors duration-200 ease-m3-emphasized rounded-full border border-outline-variant/60 shadow-elevation-1 focus-within:shadow-elevation-2 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/15 px-4 h-14 group"
                 >
-                    <MaterialIcon name="search" className="text-[22px] text-muted-foreground group-focus-within:text-primary transition-colors duration-200 ease-m3-standard flex-shrink-0 mr-3" />
-                    
+                    <MaterialIcon
+                        name="search"
+                        className="text-[22px] text-muted-foreground group-focus-within:text-primary transition-colors duration-200 ease-m3-standard flex-shrink-0 mr-3"
+                    />
+
                     <input
                         id="tld-search-input"
                         name="q"
                         type="text"
                         {...({
-                            toolparamdescription: "Top-level domain (e.g., .com, .id), domain name for live WHOIS (e.g., google.com), or keyword"
+                            toolparamdescription: "Top-level domain (e.g., .com, .id), domain name for live WHOIS (e.g., google.com), or keyword",
                         } as any)}
                         placeholder="Search TLD (e.g., .com), lookup domain (e.g., google.com), or keyword..."
                         className="w-full bg-transparent border-0 text-foreground placeholder:text-muted-foreground text-sm sm:text-base font-normal focus:outline-hidden focus:ring-0 shadow-none appearance-none"
                         value={query}
+                        onFocus={ensureFullIndexLoaded}
                         onChange={(e) => setQuery(e.target.value)}
                         autoComplete="off"
                         autoCorrect="off"
@@ -283,7 +385,7 @@ export function SearchForm() {
                         <button
                             type="button"
                             onClick={() => setQuery("")}
-                            className="p-1.5 rounded-full text-muted-foreground hover:text-foreground hover:bg-foreground/8 transition-all duration-150 ease-m3-standard active:scale-90 cursor-pointer mr-1"
+                            className="p-1.5 rounded-full text-muted-foreground hover:text-foreground hover:bg-foreground/8 transition-colors duration-150 ease-m3-standard active:scale-90 cursor-pointer mr-1"
                             title="Clear search"
                             aria-label="Clear search query"
                         >
@@ -298,8 +400,11 @@ export function SearchForm() {
                         type="button"
                         variant={hasActiveFilters ? "default" : "ghost"}
                         size="icon-sm"
-                        onClick={() => setShowAdvanced(!showAdvanced)}
-                        className={`cursor-pointer rounded-full ml-1 transition-all duration-200 ease-m3-standard active:scale-90 ${
+                        onClick={() => {
+                            ensureFullIndexLoaded();
+                            setShowAdvanced((prev) => !prev);
+                        }}
+                        className={`cursor-pointer rounded-full ml-1 transition-colors duration-200 ease-m3-standard active:scale-90 ${
                             hasActiveFilters
                                 ? "bg-primary text-primary-foreground shadow-xs"
                                 : "text-muted-foreground hover:text-foreground hover:bg-foreground/8"
@@ -308,28 +413,29 @@ export function SearchForm() {
                         aria-label="Toggle search filters and lookup protocol settings"
                     >
                         {showAdvanced ? (
-                            <MaterialIcon name="filter_alt_off" className="text-[18px] transition-transform duration-200 ease-m3-standard" />
+                            <MaterialIcon name="filter_alt_off" className="text-[18px]" />
                         ) : (
-                            <MaterialIcon name="tune" className="text-[18px] transition-transform duration-200 ease-m3-standard" />
+                            <MaterialIcon name="tune" className="text-[18px]" />
                         )}
                     </Button>
                 </form>
 
                 {/* Domain Lookup Active M3 Notice Card */}
-                {isDomainQuery(query) && (
-                    <div className="flex flex-wrap items-center justify-between gap-3 bg-secondary-container text-on-secondary-container px-4 py-3 rounded-2xl animate-shared-axis-y text-xs shadow-xs transition-all duration-300 ease-m3-emphasized">
+                {isDomainSearch && (
+                    <div className="flex flex-wrap items-center justify-between gap-3 bg-secondary-container text-on-secondary-container px-4 py-3 rounded-2xl animate-shared-axis-y text-xs shadow-xs">
                         <div className="flex items-center gap-2.5 font-mono">
                             <span className="h-2.5 w-2.5 rounded-full bg-primary animate-pulse" />
                             <span className="font-medium">
-                                Domain Lookup Active: <strong className="font-bold text-foreground">"{query.trim().replace(/^\.+/, "")}"</strong>
+                                Domain Lookup Active: <strong className="font-bold text-foreground">"{trimmedQuery.replace(/^\.+/, "")}"</strong>
                             </span>
                         </div>
 
                         {/* M3 Segmented Buttons for Protocol Selection */}
                         <div className="flex items-center gap-1 bg-surface-container-lowest/80 dark:bg-surface-container-low p-1 rounded-full shadow-xs">
                             <button
+                                type="button"
                                 onClick={() => setProtocol("auto")}
-                                className={`px-3 py-1 rounded-full text-xs font-medium transition-all duration-200 ease-m3-standard active:scale-95 cursor-pointer ${
+                                className={`px-3 py-1 rounded-full text-xs font-medium transition-colors duration-200 ease-m3-standard active:scale-95 cursor-pointer ${
                                     protocol === "auto"
                                         ? "bg-primary text-primary-foreground shadow-xs font-semibold"
                                         : "text-muted-foreground hover:text-foreground hover:bg-foreground/5"
@@ -338,8 +444,9 @@ export function SearchForm() {
                                 Auto (RDAP preferred)
                             </button>
                             <button
+                                type="button"
                                 onClick={() => setProtocol("rdap")}
-                                className={`px-3 py-1 rounded-full text-xs font-medium transition-all duration-200 ease-m3-standard active:scale-95 cursor-pointer ${
+                                className={`px-3 py-1 rounded-full text-xs font-medium transition-colors duration-200 ease-m3-standard active:scale-95 cursor-pointer ${
                                     protocol === "rdap"
                                         ? "bg-primary text-primary-foreground shadow-xs font-semibold"
                                         : "text-muted-foreground hover:text-foreground hover:bg-foreground/5"
@@ -348,8 +455,9 @@ export function SearchForm() {
                                 ⚡ RDAP (JSON)
                             </button>
                             <button
+                                type="button"
                                 onClick={() => setProtocol("whois")}
-                                className={`px-3 py-1 rounded-full text-xs font-medium transition-all duration-200 ease-m3-standard active:scale-95 cursor-pointer ${
+                                className={`px-3 py-1 rounded-full text-xs font-medium transition-colors duration-200 ease-m3-standard active:scale-95 cursor-pointer ${
                                     protocol === "whois"
                                         ? "bg-primary text-primary-foreground shadow-xs font-semibold"
                                         : "text-muted-foreground hover:text-foreground hover:bg-foreground/5"
@@ -361,123 +469,60 @@ export function SearchForm() {
                     </div>
                 )}
 
-                {/* Filter Options Panel - M3 Elevated Sheet Card */}
+                {/* Filter Options Panel - lazy-loaded only when toggled open */}
                 {showAdvanced && (
-                    <div className="rounded-3xl p-5 sm:p-6 bg-surface-container-low text-foreground shadow-elevation-1 animate-expand-container space-y-5 transition-all duration-300 ease-m3-emphasized">
-                        <div className="flex items-center justify-between border-b border-surface-container-highest/60 pb-3">
-                            <span className="text-sm font-bold text-foreground flex items-center gap-2">
-                                <MaterialIcon name="tune" className="text-[18px] text-primary" /> Filter Options
-                            </span>
-                            <Badge variant="secondary" className="font-mono text-xs bg-secondary text-secondary-foreground">
-                                {isLoading ? "Counting..." : `${results.length} TLDs matching`}
-                            </Badge>
-                        </div>
-
-
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                            <div>
-                                <Label className="text-xs font-medium text-muted-foreground mb-2 block">TLD Type Filter</Label>
-                                <Select value={type} onValueChange={setType}>
-                                    <SelectTrigger className="cursor-pointer w-full">
-                                        <SelectValue placeholder="Type" />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        <SelectItem value="all" className="cursor-pointer">All Types ({totalTldsCount})</SelectItem>
-                                        <SelectItem value="generic" className="cursor-pointer">Generic ({genericCount})</SelectItem>
-                                        <SelectItem value="country-code" className="cursor-pointer">Country Code ({countryCodeCount})</SelectItem>
-                                        <SelectItem value="sponsored" className="cursor-pointer">Sponsored ({sponsoredCount})</SelectItem>
-                                    </SelectContent>
-                                </Select>
-                            </div>
-
-                            <div>
-                                <Label className="text-xs font-medium text-muted-foreground mb-2 block">Status Filter</Label>
-                                <Select value={statusFilter} onValueChange={setStatusFilter}>
-                                    <SelectTrigger className="cursor-pointer w-full">
-                                        <SelectValue placeholder="Status" />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        <SelectItem value="all" className="cursor-pointer">All Statuses ({totalTldsCount})</SelectItem>
-                                        <SelectItem value="active" className="cursor-pointer">Active Only ({activeCount})</SelectItem>
-                                        <SelectItem value="retired" className="cursor-pointer">Retired Only ({retiredCount})</SelectItem>
-                                    </SelectContent>
-                                </Select>
-                            </div>
-
-                            <div>
-                                <Label className="text-xs font-medium text-muted-foreground mb-2 block">Lookup Protocol</Label>
-                                <Select value={protocol} onValueChange={(val: any) => setProtocol(val)}>
-                                    <SelectTrigger className="cursor-pointer w-full">
-                                        <SelectValue placeholder="Protocol" />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        <SelectItem value="auto" className="cursor-pointer">Auto (RDAP -&gt; WHOIS fallback)</SelectItem>
-                                        <SelectItem value="rdap" className="cursor-pointer">RDAP (Registration Data Access Protocol)</SelectItem>
-                                        <SelectItem value="whois" className="cursor-pointer">WHOIS (Traditional Port 43)</SelectItem>
-                                    </SelectContent>
-                                </Select>
-                            </div>
-                        </div>
-
-                        <div className="flex flex-wrap items-center justify-between gap-4 pt-3 border-t border-outline-variant/40 text-xs">
-                            <div className="flex items-center space-x-5">
-                                <span className="text-muted-foreground font-medium">Search Scope:</span>
-                                <div className="flex items-center space-x-2 gap-1.5">
-                                    <Checkbox
-                                        id="byExtensions"
-                                        checked={byExtensions}
-                                        onCheckedChange={(checked) => setByExtensions(checked as boolean)}
-                                        className="cursor-pointer"
-                                    />
-                                    <Label htmlFor="byExtensions" className="cursor-pointer text-xs font-medium text-foreground">Extensions</Label>
-                                </div>
-                                <div className="flex items-center space-x-2 gap-1.5">
-                                    <Checkbox
-                                        id="byManagers"
-                                        checked={byManagers}
-                                        onCheckedChange={(checked) => setByManagers(checked as boolean)}
-                                        className="cursor-pointer"
-                                    />
-                                    <Label htmlFor="byManagers" className="cursor-pointer text-xs font-medium text-foreground">Managers</Label>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
+                    <SearchFilterPanel
+                        type={type}
+                        setType={setType}
+                        statusFilter={statusFilter}
+                        setStatusFilter={setStatusFilter}
+                        protocol={protocol}
+                        setProtocol={setProtocol}
+                        byExtensions={byExtensions}
+                        setByExtensions={setByExtensions}
+                        byManagers={byManagers}
+                        setByManagers={setByManagers}
+                        isLoading={isLoading}
+                        matchingCount={displayMatchingCount}
+                        counts={counts}
+                    />
                 )}
 
                 {/* Filter Chips & Count indicator */}
                 {!isWhoisMode && (
                     <div className="flex flex-wrap items-center justify-between gap-2.5 text-xs text-muted-foreground px-1 font-mono">
                         <div>
-                            Showing <strong className="text-foreground">{isLoading ? '...' : results.length}</strong> of <strong className="text-foreground">{totalTldsCount}</strong> TLDs
+                            Showing <strong className="text-foreground">{isLoading ? "..." : displayMatchingCount}</strong> of{" "}
+                            <strong className="text-foreground">{counts.total}</strong> TLDs
                         </div>
                         {hasActiveFilters && (
                             <div className="flex items-center gap-2 flex-wrap animate-fade-in">
                                 {type !== "all" && (
                                     <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-secondary text-secondary-foreground text-xs font-sans font-medium border border-outline-variant/40 shadow-xs">
                                         Type: {type}
-                                        <button onClick={() => setType("all")} className="hover:text-foreground cursor-pointer ml-0.5 text-xs">✕</button>
+                                        <button type="button" onClick={() => setType("all")} className="hover:text-foreground cursor-pointer ml-0.5 text-xs">✕</button>
                                     </span>
                                 )}
                                 {statusFilter !== "all" && (
                                     <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-secondary text-secondary-foreground text-xs font-sans font-medium border border-outline-variant/40 shadow-xs capitalize">
                                         Status: {statusFilter}
-                                        <button onClick={() => setStatusFilter("all")} className="hover:text-foreground cursor-pointer ml-0.5 text-xs">✕</button>
+                                        <button type="button" onClick={() => setStatusFilter("all")} className="hover:text-foreground cursor-pointer ml-0.5 text-xs">✕</button>
                                     </span>
                                 )}
                                 {byExtensions && (
                                     <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-secondary text-secondary-foreground text-xs font-sans font-medium border border-outline-variant/40 shadow-xs">
                                         Scope: Extensions
-                                        <button onClick={() => setByExtensions(false)} className="hover:text-foreground cursor-pointer ml-0.5 text-xs">✕</button>
+                                        <button type="button" onClick={() => setByExtensions(false)} className="hover:text-foreground cursor-pointer ml-0.5 text-xs">✕</button>
                                     </span>
                                 )}
                                 {byManagers && (
                                     <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-secondary text-secondary-foreground text-xs font-sans font-medium border border-outline-variant/40 shadow-xs">
                                         Scope: Managers
-                                        <button onClick={() => setByManagers(false)} className="hover:text-foreground cursor-pointer ml-0.5 text-xs">✕</button>
+                                        <button type="button" onClick={() => setByManagers(false)} className="hover:text-foreground cursor-pointer ml-0.5 text-xs">✕</button>
                                     </span>
                                 )}
                                 <button
+                                    type="button"
                                     onClick={() => {
                                         setType("all");
                                         setStatusFilter("all");
@@ -495,17 +540,19 @@ export function SearchForm() {
                 )}
             </div>
 
-            {/* Domain Hacks Section */}
+            {/* Domain Hacks Section (lazy-loaded only when hacks exist) */}
             {domainHacks.length > 0 && (
                 <DomainHacks
                     hacks={domainHacks}
-                    query={query.trim()}
+                    query={trimmedQuery}
                     onSelectHack={handleSelectHack}
                 />
             )}
 
             <TldList
                 results={results}
+                hasMoreFromIndex={!fullTlds && !trimmedQuery && !hasActiveFilters}
+                onNeedFullList={ensureFullIndexLoaded}
                 query={query}
                 isLoading={isLoading}
                 isWhoisMode={isWhoisMode}
@@ -515,5 +562,3 @@ export function SearchForm() {
         </div>
     )
 }
-
-
