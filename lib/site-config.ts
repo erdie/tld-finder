@@ -6,5 +6,3 @@ export function getBaseUrl(): string {
     }
     return url.replace(/\/+$/, '');
 }
-
-export const BASE_URL = getBaseUrl();
