@@ -1,4 +1,4 @@
-export default async (req) => {
+export default async () => {
     const hookUrl = process.env.NETLIFY_BUILD_HOOK_URL;
     if (!hookUrl) {
         console.error("NETLIFY_BUILD_HOOK_URL environment variable is not defined");
