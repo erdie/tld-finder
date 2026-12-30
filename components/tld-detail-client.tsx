@@ -5,6 +5,8 @@ import dynamic from "next/dynamic";
 import { MaterialIcon } from "@/components/ui/material-icon";
 import { Button } from "@/components/ui/button";
 import { WhoisSkeleton } from "@/components/whois-skeleton";
+import type { DomainLookupResult, LookupProtocol } from "@/lib/rdap";
+import { getErrorMessage } from "@/lib/utils";
 
 const WhoisDisplay = dynamic(
     () => import("@/components/whois-display").then((m) => m.WhoisDisplay),
@@ -19,11 +21,20 @@ interface TldDetailClientProps {
 
 export function TldDetailClient({ domain, whoisServer, rdapServer }: TldDetailClientProps) {
     const [subdomain, setSubdomain] = useState("");
-    const [protocol, setProtocol] = useState<"auto" | "rdap" | "whois">("auto");
+    const [protocol, setProtocol] = useState<LookupProtocol>("auto");
     const [isLoading, setIsLoading] = useState(false);
-    const [whoisResult, setWhoisResult] = useState<any>(null);
+    const [whoisResult, setWhoisResult] = useState<DomainLookupResult | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [copiedText, setCopiedText] = useState<string | null>(null);
+
+    const formWebMcpAttrs: Record<string, string> = {
+        toolname: "lookup_domain_whois_rdap",
+        tooldescription: `Lookup live WHOIS and RDAP registration status and expiration date for any domain under .${domain}`,
+    };
+
+    const inputWebMcpAttrs: Record<string, string> = {
+        toolparamdescription: `Subdomain or full domain name to check under .${domain} (e.g. brand)`,
+    };
 
     const fullDomain = subdomain.trim()
         ? (subdomain.includes(".") ? subdomain : `${subdomain}.${domain}`)
@@ -51,9 +62,9 @@ export function TldDetailClient({ domain, whoisServer, rdapServer }: TldDetailCl
             if (!res.ok) {
                 throw new Error(data.error || data.details || "Failed to perform WHOIS lookup");
             }
-            setWhoisResult(data);
-        } catch (err: any) {
-            setError(err.message || "An unexpected error occurred during domain lookup.");
+            setWhoisResult(data as DomainLookupResult);
+        } catch (err: unknown) {
+            setError(getErrorMessage(err, "An unexpected error occurred during domain lookup."));
         } finally {
             setIsLoading(false);
         }
@@ -160,10 +171,7 @@ export function TldDetailClient({ domain, whoisServer, rdapServer }: TldDetailCl
                 {/* M3 Search Input Form */}
                 <form
                     onSubmit={handleLookup}
-                    {...({
-                        toolname: "lookup_domain_whois_rdap",
-                        tooldescription: `Lookup live WHOIS and RDAP registration status and expiration date for any domain under .${domain}`,
-                    } as any)}
+                    {...formWebMcpAttrs}
                     className="flex flex-col sm:flex-row gap-3"
                 >
                     <div className="relative flex-1 group">
@@ -173,9 +181,7 @@ export function TldDetailClient({ domain, whoisServer, rdapServer }: TldDetailCl
                         <input
                             name="domain"
                             type="text"
-                            {...({
-                                toolparamdescription: `Subdomain or full domain name to check under .${domain} (e.g. brand)`,
-                            } as any)}
+                            {...inputWebMcpAttrs}
                             placeholder={`e.g. brand (checks brand.${domain})`}
                             value={subdomain}
                             onChange={(e) => setSubdomain(e.target.value)}
