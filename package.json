@@ -7,6 +7,7 @@
     "dev": "next dev --turbopack",
     "build": "npm run scrape:all && next build",
     "start": "next start",
+    "typecheck": "tsc --noEmit",
     "scrape": "node ./scripts/scrape.js",
     "scrape:details": "node ./scripts/scrape-details.js",
     "scrape:all": "node ./scripts/scrape.js && node ./scripts/scrape-details.js"
@@ -15,22 +16,22 @@
     "@google/generative-ai": "^0.24.1",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
-    "next": "^16.1.6",
-    "next-themes": "^0.4.4",
-    "react": "^19.0.0",
-    "react-dom": "^19.0.0",
-    "tailwind-merge": "^3.0.0",
+    "next": "^16.5.3",
+    "next-themes": "^0.4.6",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tailwind-merge": "^3.7.3",
     "whoiser": "^2.0.0-beta.10"
   },
   "devDependencies": {
-    "@tailwindcss/postcss": "^4.0.0",
-    "@types/node": "^20",
-    "@types/react": "^19",
-    "@types/react-dom": "^19",
+    "@tailwindcss/postcss": "4.3.3",
+    "@types/node": "^20.19.43",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
     "got": "^14.6.6",
     "jsdom": "^26.1.0",
-    "postcss": "^8",
-    "tailwindcss": "^4.0.0",
-    "typescript": "^5"
+    "postcss": "^8.5.35",
+    "tailwindcss": "4.3.3",
+    "typescript": "^5.9.3"
   }
 }
