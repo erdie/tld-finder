@@ -4,6 +4,14 @@ import * as React from "react"
 import { createPortal } from "react-dom"
 import { cn } from "@/lib/utils"
 
+function assignRef<T>(ref: React.Ref<T> | undefined, value: T | null) {
+    if (typeof ref === "function") {
+        ref(value)
+    } else if (ref) {
+        (ref as React.MutableRefObject<T | null>).current = value
+    }
+}
+
 interface TooltipContextType {
     open: boolean
     setOpen: (open: boolean) => void
@@ -15,7 +23,6 @@ const TooltipContext = React.createContext<TooltipContextType | null>(null)
 
 interface TooltipProviderProps {
     children: React.ReactNode
-    delayDuration?: number
 }
 
 function TooltipProvider({ children }: TooltipProviderProps) {
@@ -33,7 +40,7 @@ interface TooltipProps {
 function Tooltip({ children, open: controlledOpen, defaultOpen = false, onOpenChange, delayDuration = 200 }: TooltipProps) {
     const [uncontrolledOpen, setUncontrolledOpen] = React.useState(defaultOpen)
     const [triggerRect, setTriggerRect] = React.useState<DOMRect | null>(null)
-    const timerRef = React.useRef<NodeJS.Timeout | null>(null)
+    const timerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null)
 
     const isControlled = controlledOpen !== undefined
     const isOpen = isControlled ? controlledOpen : uncontrolledOpen
@@ -76,6 +83,10 @@ interface TooltipTriggerProps extends React.HTMLAttributes<HTMLElement> {
     children: React.ReactNode
 }
 
+type TriggerChildProps = React.HTMLAttributes<HTMLElement> & {
+    ref?: React.Ref<HTMLElement>
+}
+
 const TooltipTrigger = React.forwardRef<HTMLElement, TooltipTriggerProps>(
     ({ asChild, children, className, ...props }, ref) => {
         const context = React.useContext(TooltipContext)
@@ -87,7 +98,7 @@ const TooltipTrigger = React.forwardRef<HTMLElement, TooltipTriggerProps>(
             }
         }
 
-        const handleMouseEnter = (e: React.MouseEvent) => {
+        const handleMouseEnter = () => {
             updateRect()
             context?.setOpen(true)
         }
@@ -105,18 +116,17 @@ const TooltipTrigger = React.forwardRef<HTMLElement, TooltipTriggerProps>(
             context?.setOpen(false)
         }
 
-        if (asChild && React.isValidElement(children)) {
-            return React.cloneElement(children as React.ReactElement<any>, {
-                ref: (node: any) => {
+        if (asChild && React.isValidElement<TriggerChildProps>(children)) {
+            return React.cloneElement(children, {
+                ref: (node: HTMLElement | null) => {
                     triggerRef.current = node
-                    if (typeof ref === "function") ref(node)
-                    else if (ref) (ref as any).current = node
+                    assignRef(ref, node)
                 },
                 onMouseEnter: handleMouseEnter,
                 onMouseLeave: handleMouseLeave,
                 onFocus: handleFocus,
                 onBlur: handleBlur,
-                className: cn((children.props as any)?.className, className),
+                className: cn(children.props.className, className),
                 ...props,
             })
         }
@@ -125,8 +135,7 @@ const TooltipTrigger = React.forwardRef<HTMLElement, TooltipTriggerProps>(
             <span
                 ref={(node) => {
                     triggerRef.current = node
-                    if (typeof ref === "function") ref(node)
-                    else if (ref) (ref as any).current = node
+                    assignRef(ref, node)
                 }}
                 onMouseEnter={handleMouseEnter}
                 onMouseLeave={handleMouseLeave}
