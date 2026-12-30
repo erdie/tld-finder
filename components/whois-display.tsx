@@ -6,6 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { MaterialIcon } from "@/components/ui/material-icon";
 import { WhoisSkeleton } from "@/components/whois-skeleton";
+import type { DomainLookupResult } from "@/lib/rdap";
+import { cleanDomainInput } from "@/lib/utils";
 
 function formatDate(dateStr: string | null) {
     if (!dateStr) return "N/A";
@@ -70,7 +72,7 @@ function createGoogleCalendarUrl(domainName: string, expiryDateStr: string | nul
 }
 
 export interface WhoisDisplayProps {
-    result: any;
+    result: DomainLookupResult | null;
     error: string | null;
     isLoading: boolean;
     targetQuery?: string;
@@ -105,10 +107,8 @@ export function WhoisDisplay({
 
     if (!result) return <WhoisSkeleton />;
 
-    const cleanTarget = targetQuery
-        ? targetQuery.trim().replace(/^(https?:\/\/)?(www\.)?/, "").replace(/^\.+/, "").replace(/\/.*$/, "").toLowerCase()
-        : "";
-    const cleanResultDomain = result.domain ? result.domain.trim().replace(/^\.+/, "").toLowerCase() : "";
+    const cleanTarget = targetQuery ? cleanDomainInput(targetQuery) : "";
+    const cleanResultDomain = result.domain ? cleanDomainInput(result.domain) : "";
 
     if (cleanTarget && cleanResultDomain && cleanResultDomain !== cleanTarget) {
         return <WhoisSkeleton />;
@@ -117,7 +117,7 @@ export function WhoisDisplay({
     const {
         domain: rawDomain,
         isRegistered,
-        parsed = {},
+        parsed,
         raw,
         protocol = "whois",
         fallbackFromRdap = false,
@@ -216,7 +216,7 @@ export function WhoisDisplay({
                                         <Tooltip>
                                             <TooltipTrigger asChild>
                                                 <a
-                                                    href={createGoogleCalendarUrl(domain, parsed.expiryDate, parsed.registrar)}
+                                                    href={createGoogleCalendarUrl(domain, parsed.expiryDate, parsed.registrar || undefined)}
                                                     target="_blank"
                                                     rel="noopener noreferrer"
                                                     className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-primary/10 hover:bg-primary/20 text-primary border border-primary/20 transition-all duration-200 ease-[cubic-bezier(0.2,0,0,1)] active:scale-95 cursor-pointer shadow-xs"
