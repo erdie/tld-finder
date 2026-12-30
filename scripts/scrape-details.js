@@ -55,7 +55,7 @@ export async function runScraper() {
     try {
         const rawList = await fs.readFile(LIST_FILE, 'utf-8');
         masterList = JSON.parse(rawList);
-    } catch (err) {
+    } catch {
         console.error(`❌ Could not load ${LIST_FILE}. Make sure to run 'yarn scrape' first.`);
         process.exit(1);
     }
@@ -72,7 +72,7 @@ export async function runScraper() {
                 }
             });
         }
-    } catch (err) {
+    } catch {
         console.log('ℹ️ No existing details cache found. Starting fresh.');
     }
 
@@ -114,7 +114,7 @@ export async function runScraper() {
     // Worker pool
     const queue = [...targetDomains];
 
-    async function worker(workerId) {
+    async function worker() {
         while (queue.length > 0) {
             const domain = queue.shift();
             if (!domain) break;
@@ -140,7 +140,7 @@ export async function runScraper() {
         }
     }
 
-    const workers = Array.from({ length: concurrency }, (_, i) => worker(i + 1));
+    const workers = Array.from({ length: concurrency }, () => worker());
     await Promise.all(workers);
 
     // Save final output
