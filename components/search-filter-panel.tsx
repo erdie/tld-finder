@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import type { TldCounts } from "@/data/tlds";
+import type { LookupProtocol } from "@/lib/rdap";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
@@ -13,8 +14,8 @@ interface SearchFilterPanelProps {
     setType: (val: string) => void;
     statusFilter: string;
     setStatusFilter: (val: string) => void;
-    protocol: "auto" | "rdap" | "whois";
-    setProtocol: (val: "auto" | "rdap" | "whois") => void;
+    protocol: LookupProtocol;
+    setProtocol: (val: LookupProtocol) => void;
     byExtensions: boolean;
     setByExtensions: (val: boolean) => void;
     byManagers: boolean;
@@ -82,7 +83,7 @@ export function SearchFilterPanel({
 
                 <div>
                     <Label className="text-xs font-medium text-muted-foreground mb-2 block">Lookup Protocol</Label>
-                    <Select value={protocol} onValueChange={(val: any) => setProtocol(val)}>
+                    <Select value={protocol} onValueChange={(val) => setProtocol(val as LookupProtocol)}>
                         <SelectTrigger className="cursor-pointer w-full">
                             <SelectValue placeholder="Protocol" />
                         </SelectTrigger>
