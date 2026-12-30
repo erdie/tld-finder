@@ -4,9 +4,11 @@ import Link from "next/link";
 import dynamic from "next/dynamic";
 import { Badge } from "@/components/ui/badge";
 import { MaterialIcon } from "@/components/ui/material-icon";
-import { AiRegistryPopover } from "@/components/ai-registry-popover";
+import { AiRegistryPopover, type AiRegistryData } from "@/components/ai-registry-popover";
 import { WhoisSkeleton } from "@/components/whois-skeleton";
 import type { TLD } from "@/data/tlds";
+import type { DomainLookupResult } from "@/lib/rdap";
+import { getErrorMessage, normalizeTld } from "@/lib/utils";
 import { useState, useEffect, useRef, useCallback } from "react";
 
 const WhoisDisplay = dynamic(
@@ -14,17 +16,14 @@ const WhoisDisplay = dynamic(
     { loading: () => <WhoisSkeleton /> }
 );
 
-export { WhoisSkeleton };
-
 interface TldListProps {
     results: TLD[];
-    totalResultsCount?: number;
     hasMoreFromIndex?: boolean;
     onNeedFullList?: () => void;
     query: string;
     isLoading: boolean;
     isWhoisMode?: boolean;
-    whoisResult?: any;
+    whoisResult?: DomainLookupResult | null;
     whoisError?: string | null;
 }
 
@@ -70,7 +69,7 @@ export function TldList({
     whoisError = null,
 }: TldListProps) {
     const BATCH_SIZE = 16;
-    const [aiInfo, setAiInfo] = useState<{ [key: string]: { text: string; loading: boolean } }>({});
+    const [aiInfo, setAiInfo] = useState<Record<string, AiRegistryData>>({});
     const [pageCount, setPageCount] = useState(1);
     const observer = useRef<IntersectionObserver | null>(null);
 
@@ -83,10 +82,17 @@ export function TldList({
     const allItemsLoaded = !hasMoreFromIndex && visibleTlds.length >= results.length;
 
     const handleAIQuery = useCallback(async (tldManager: string, domain: string, type: string) => {
+        let shouldFetch = false;
         setAiInfo((prev) => {
-            if (prev[tldManager] && !prev[tldManager].loading) return prev;
-            return { ...prev, [tldManager]: { text: "", loading: true } };
+            const existing = prev[tldManager];
+            if (existing && (existing.loading || (existing.text && !existing.error))) {
+                return prev;
+            }
+            shouldFetch = true;
+            return { ...prev, [tldManager]: { text: "", loading: true, error: null } };
         });
+
+        if (!shouldFetch) return;
 
         try {
             const response = await fetch("/api/ai-info", {
@@ -100,10 +106,20 @@ export function TldList({
             }
 
             const data = await response.json();
-            setAiInfo((prev) => ({ ...prev, [tldManager]: { text: data.aiInfo, loading: false } }));
-        } catch (error) {
+            setAiInfo((prev) => ({
+                ...prev,
+                [tldManager]: { text: data.aiInfo, loading: false, model: data.model, error: null },
+            }));
+        } catch (error: unknown) {
             console.error("Error fetching AI info:", error);
-            setAiInfo((prev) => ({ ...prev, [tldManager]: { text: "Error fetching information", loading: false } }));
+            setAiInfo((prev) => ({
+                ...prev,
+                [tldManager]: {
+                    text: "",
+                    loading: false,
+                    error: getErrorMessage(error, "Unable to retrieve AI information at this time."),
+                },
+            }));
         }
     }, []);
 
@@ -185,7 +201,7 @@ export function TldList({
     return (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {visibleTlds.map((tld, idx) => {
-                const cleanDomain = tld.domain.toLowerCase().replace(/^\./, "");
+                const cleanDomain = normalizeTld(tld.domain);
                 const isRetired = tld.status?.toLowerCase() === "retired";
                 return (
                     <div
