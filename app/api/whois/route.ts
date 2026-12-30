@@ -1,6 +1,7 @@
 import { whoisDomain, firstResult } from "whoiser";
 import { NextResponse } from "next/server";
 import { queryRdap } from "@/lib/rdap";
+import { getErrorMessage, normalizeTld } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -21,7 +22,7 @@ export async function GET(request: Request) {
         const protocol = (searchParams.get("protocol") || "auto").toLowerCase();
         
         // Clean domain name
-        const domain = rawDomain.trim().replace(/^\.+/, "").toLowerCase();
+        const domain = normalizeTld(rawDomain);
         
         if (!domain) {
             return NextResponse.json(
@@ -47,13 +48,14 @@ export async function GET(request: Request) {
                 return NextResponse.json(rdapResult, {
                     headers: noCacheHeaders,
                 });
-            } catch (rdapErr: any) {
-                console.warn(`[RDAP] Failed or unavailable for ${domain}: ${rdapErr.message}`);
+            } catch (rdapErr: unknown) {
+                const message = getErrorMessage(rdapErr);
+                console.warn(`[RDAP] Failed or unavailable for ${domain}: ${message}`);
                 if (protocol === "rdap") {
                     return NextResponse.json(
                         {
                             error: `RDAP lookup failed for ${domain}`,
-                            details: rdapErr.message || String(rdapErr)
+                            details: message
                         },
                         { status: 502, headers: noCacheHeaders }
                     );
@@ -77,7 +79,10 @@ export async function GET(request: Request) {
         } else {
             // fallback: aggregate from all keys
             rawText = Object.values(result)
-                .map((srv: any) => (Array.isArray(srv?.text) ? srv.text.join("\n") : srv?.text || ""))
+                .map((srv) => {
+                    const text = (srv as { text?: string[] | string } | null | undefined)?.text;
+                    return Array.isArray(text) ? text.join("\n") : text || "";
+                })
                 .join("\n");
         }
         
@@ -113,7 +118,7 @@ export async function GET(request: Request) {
         }
         
         // Clean and format structured fields
-        const getSingleOrArray = (val: any) => {
+        const getSingleOrArray = (val: unknown): string[] | null => {
             if (!val) return null;
             if (Array.isArray(val)) {
                 return val.map(v => String(v).trim());
@@ -140,12 +145,12 @@ export async function GET(request: Request) {
         }, {
             headers: noCacheHeaders,
         });
-    } catch (error: any) {
+    } catch (error: unknown) {
         console.error("[WHOIS/RDAP API Error]:", error);
         return NextResponse.json(
             {
                 error: "Failed to perform domain lookup",
-                details: error.message || String(error)
+                details: getErrorMessage(error)
             },
             { status: 500, headers: noCacheHeaders }
         );
