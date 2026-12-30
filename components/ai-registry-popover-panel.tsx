@@ -1,15 +1,17 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { Popover, PopoverTrigger, PopoverContent, PopoverClose } from "@/components/ui/popover";
 import { MaterialIcon } from "@/components/ui/material-icon";
 import { MarkdownRenderer } from "@/components/ui/markdown-renderer";
+import type { AiRegistryData } from "@/components/ai-registry-popover";
+import { getErrorMessage, normalizeTld } from "@/lib/utils";
 
 export interface AiRegistryPopoverPanelProps {
     tldManager: string;
     domain: string;
     type: string;
-    aiData?: { text: string; loading: boolean; model?: string; error?: string | null };
+    aiData?: AiRegistryData;
     onFetch?: (tldManager: string, domain: string, type: string) => void;
     triggerClassName?: string;
     sizeClasses: string;
@@ -29,7 +31,7 @@ export function AiRegistryPopoverPanel({
     onOpenChange,
 }: AiRegistryPopoverPanelProps) {
     const [copied, setCopied] = useState(false);
-    const [localData, setLocalData] = useState<{ text: string; loading: boolean; model?: string; error?: string | null }>({
+    const [localData, setLocalData] = useState<AiRegistryData>({
         text: "",
         loading: false,
         model: undefined,
@@ -37,12 +39,12 @@ export function AiRegistryPopoverPanel({
     });
 
     const data = aiData || localData;
-    const cleanDomain = domain.toLowerCase().replace(/^\./, "");
+    const cleanDomain = normalizeTld(domain);
 
-    const fetchInsights = async () => {
+    const fetchInsights = useCallback(async () => {
         if (onFetch) {
             onFetch(tldManager, domain, type);
-        } else if (!data.text && !data.loading) {
+        } else if (!localData.text && !localData.loading) {
             setLocalData({ text: "", loading: true, error: null });
             try {
                 const res = await fetch("/api/ai-info", {
@@ -60,22 +62,21 @@ export function AiRegistryPopoverPanel({
                     model: json.model,
                     error: null,
                 });
-            } catch (err: any) {
+            } catch (err: unknown) {
                 setLocalData({
                     text: "",
                     loading: false,
-                    error: err?.message || "Unable to retrieve AI information at this time.",
+                    error: getErrorMessage(err, "Unable to retrieve AI information at this time."),
                 });
             }
         }
-    };
+    }, [onFetch, tldManager, domain, type, localData.text, localData.loading]);
 
     useEffect(() => {
         if (open) {
             fetchInsights();
         }
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [open]);
+    }, [open, fetchInsights]);
 
     const handleCopy = (e: React.MouseEvent) => {
         e.stopPropagation();
@@ -100,7 +101,6 @@ export function AiRegistryPopoverPanel({
 
             <PopoverContent
                 side="top"
-                align="center"
                 sideOffset={10}
                 collisionPadding={16}
                 className="w-[calc(100vw-2rem)] sm:w-[390px] max-w-[420px] p-0 rounded-3xl bg-surface-container-high dark:bg-surface-container-highest shadow-elevation-3 backdrop-blur-xl text-foreground overflow-hidden"
