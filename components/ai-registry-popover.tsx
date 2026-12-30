@@ -3,17 +3,25 @@
 import React, { useState } from "react";
 import dynamic from "next/dynamic";
 import { MaterialIcon } from "@/components/ui/material-icon";
+import { normalizeTld } from "@/lib/utils";
 
 const AiRegistryPopoverPanel = dynamic(
     () => import("@/components/ai-registry-popover-panel").then((m) => m.AiRegistryPopoverPanel),
     { ssr: false }
 );
 
+export interface AiRegistryData {
+    text: string;
+    loading: boolean;
+    model?: string;
+    error?: string | null;
+}
+
 interface AiRegistryPopoverProps {
     tldManager: string;
     domain: string;
     type: string;
-    aiData?: { text: string; loading: boolean; model?: string; error?: string | null };
+    aiData?: AiRegistryData;
     onFetch?: (tldManager: string, domain: string, type: string) => void;
     triggerClassName?: string;
     triggerSize?: "sm" | "md" | "lg";
@@ -38,7 +46,7 @@ export function AiRegistryPopover({
     const [open, setOpen] = useState(false);
 
     const sizeClasses = SIZE_CLASSES[triggerSize];
-    const cleanDomain = domain.toLowerCase().replace(/^\./, "");
+    const cleanDomain = normalizeTld(domain);
 
     // Render only a lightweight trigger button until first click so Popover + MarkdownRenderer
     // are completely excluded from initial JS parse and hydration across all TLD cards.
