@@ -11,19 +11,20 @@ import { SiteFooter } from '@/components/site-footer';
 import { WavyDivider } from '@/components/ui/wavy-divider';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { getBaseUrl } from '@/lib/site-config';
+import { normalizeTld } from '@/lib/utils';
 
 interface PageProps {
     params: Promise<{ domain: string }>;
 }
 
 function normalizeDomain(input: string): string {
-    return decodeURIComponent(input).toLowerCase().replace(/^\./, '').trim();
+    return normalizeTld(decodeURIComponent(input));
 }
 
 export async function generateStaticParams() {
     // Return all TLD domains from master IANA list for static page generation
     return tlds.map(tld => ({
-        domain: tld.domain.toLowerCase().replace(/^\./, ''),
+        domain: normalizeTld(tld.domain),
     }));
 }
 
@@ -33,8 +34,6 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     const detail = getTldDetail(cleanDomain);
     const tldBasic = getTldByDomain(cleanDomain);
     const baseUrl = getBaseUrl();
-    
-    // Find TLD meta
 
     if (!tldBasic && !detail) {
         return {
@@ -132,7 +131,7 @@ export default async function TldDetailPage({ params }: PageProps) {
 
     // Filter related TLDs (same type or matching first letter)
     const relatedTlds = tlds
-        .filter(t => t.domain.toLowerCase().replace(/^\./, '') !== cleanDomain && (t.type === tldBasic?.type || t.domain.startsWith(cleanDomain[0])))
+        .filter(t => normalizeTld(t.domain) !== cleanDomain && (t.type === tldBasic?.type || t.domain.startsWith(cleanDomain[0])))
         .slice(0, 12);
 
     // Structured JSON-LD Data for SEO
@@ -450,7 +449,7 @@ export default async function TldDetailPage({ params }: PageProps) {
                             </h2>
                             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
                                 {relatedTlds.map((tld, idx) => {
-                                    const clean = tld.domain.toLowerCase().replace(/^\./, '');
+                                    const clean = normalizeTld(tld.domain);
                                     return (
                                         <Link 
                                             key={idx}
