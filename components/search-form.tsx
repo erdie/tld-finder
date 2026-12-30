@@ -4,6 +4,8 @@ import * as React from "react"
 import dynamic from "next/dynamic"
 import type { TLD, TldCounts } from "@/data/tlds"
 import type { DomainHack } from "@/lib/domain-hacks"
+import type { DomainLookupResult, LookupProtocol } from "@/lib/rdap"
+import { cleanDomainInput, getErrorMessage } from "@/lib/utils"
 import { TldList } from "@/components/tld-list"
 import { Button } from "@/components/ui/button"
 import { MaterialIcon } from "@/components/ui/material-icon"
@@ -51,14 +53,14 @@ function loadFullTldIndex(): Promise<IndexedTLD[]> {
 
 let cachedDomainHacksGen: ((q: string) => DomainHack[]) | null = null;
 
-function cleanDomainInput(input: string): string {
-    return input
-        .trim()
-        .replace(/^(https?:\/\/)?(www\.)?/, "")
-        .replace(/^\.+/, "")
-        .replace(/\/.*$/, "")
-        .toLowerCase();
-}
+const SEARCH_FORM_WEBMCP_ATTRS: Record<string, string> = {
+    toolname: "search_tlds",
+    tooldescription: "Search 1,500+ IANA top-level domains by extension or registry manager, or perform live RDAP/WHOIS domain lookup",
+};
+
+const SEARCH_INPUT_WEBMCP_ATTRS: Record<string, string> = {
+    toolparamdescription: "Top-level domain (e.g., .com, .id), domain name for live WHOIS (e.g., google.com), or keyword",
+};
 
 function isDomainQuery(q: string): boolean {
     const clean = cleanDomainInput(q);
@@ -136,7 +138,7 @@ export function SearchForm({ initialTlds, counts }: SearchFormProps) {
     const [query, setQuery] = React.useState("")
     const [type, setType] = React.useState("all")
     const [statusFilter, setStatusFilter] = React.useState("all")
-    const [protocol, setProtocol] = React.useState<"auto" | "rdap" | "whois">("auto")
+    const [protocol, setProtocol] = React.useState<LookupProtocol>("auto")
     const [byExtensions, setByExtensions] = React.useState(false)
     const [byManagers, setByManagers] = React.useState(false)
     const [isLoading, setIsLoading] = React.useState(false)
@@ -144,7 +146,7 @@ export function SearchForm({ initialTlds, counts }: SearchFormProps) {
 
     // Lookup / WHOIS / RDAP States
     const [isWhoisMode, setIsWhoisMode] = React.useState(false)
-    const [whoisResult, setWhoisResult] = React.useState<any>(null)
+    const [whoisResult, setWhoisResult] = React.useState<DomainLookupResult | null>(null)
     const [whoisError, setWhoisError] = React.useState<string | null>(null)
     const [domainHacks, setDomainHacks] = React.useState<DomainHack[]>([])
 
@@ -161,11 +163,11 @@ export function SearchForm({ initialTlds, counts }: SearchFormProps) {
     // so searching/scrolling is 0ms instant without blocking initial load.
     React.useEffect(() => {
         if (fullTlds) return;
-        if (typeof window !== "undefined" && "requestIdleCallback" in window) {
-            const id = (window as any).requestIdleCallback(() => {
+        if (typeof window !== "undefined" && typeof window.requestIdleCallback === "function") {
+            const id = window.requestIdleCallback(() => {
                 ensureFullIndexLoaded();
             }, { timeout: 1500 });
-            return () => (window as any).cancelIdleCallback(id);
+            return () => window.cancelIdleCallback(id);
         }
         const timer = setTimeout(ensureFullIndexLoaded, 400);
         return () => clearTimeout(timer);
@@ -278,11 +280,11 @@ export function SearchForm({ initialTlds, counts }: SearchFormProps) {
                         throw new Error(data.error || data.details || "Failed to query WHOIS/RDAP information");
                     }
                     if (cleanDomainInput(data.domain) === targetDomain) {
-                        setWhoisResult(data);
+                        setWhoisResult(data as DomainLookupResult);
                     }
-                } catch (err: any) {
-                    if (isCancelled || err.name === "AbortError") return;
-                    setWhoisError(err.message || "An unexpected error occurred during domain lookup.");
+                } catch (err: unknown) {
+                    if (isCancelled || (err instanceof Error && err.name === "AbortError")) return;
+                    setWhoisError(getErrorMessage(err, "An unexpected error occurred during domain lookup."));
                 } finally {
                     if (!isCancelled) {
                         setIsLoading(false);
@@ -351,10 +353,7 @@ export function SearchForm({ initialTlds, counts }: SearchFormProps) {
                     }}
                     action="/"
                     method="GET"
-                    {...({
-                        toolname: "search_tlds",
-                        tooldescription: "Search 1,500+ IANA top-level domains by extension or registry manager, or perform live RDAP/WHOIS domain lookup",
-                    } as any)}
+                    {...SEARCH_FORM_WEBMCP_ATTRS}
                     className="relative flex items-center bg-surface-container-high hover:bg-surface-container-highest transition-colors duration-200 ease-m3-emphasized rounded-full border border-outline-variant/60 shadow-elevation-1 focus-within:shadow-elevation-2 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/15 px-4 h-14 group"
                 >
                     <MaterialIcon
@@ -366,9 +365,7 @@ export function SearchForm({ initialTlds, counts }: SearchFormProps) {
                         id="tld-search-input"
                         name="q"
                         type="text"
-                        {...({
-                            toolparamdescription: "Top-level domain (e.g., .com, .id), domain name for live WHOIS (e.g., google.com), or keyword",
-                        } as any)}
+                        {...SEARCH_INPUT_WEBMCP_ATTRS}
                         placeholder="Search TLD (e.g., .com), lookup domain (e.g., google.com), or keyword..."
                         className="w-full bg-transparent border-0 text-foreground placeholder:text-muted-foreground text-sm sm:text-base font-normal focus:outline-hidden focus:ring-0 shadow-none appearance-none"
                         value={query}
