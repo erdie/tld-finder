@@ -1,6 +1,5 @@
 import { tlds as tldsData, type TLD as TldInfo } from '@/data/tlds';
-
-export type { TldInfo };
+import { normalizeTld } from '@/lib/utils';
 
 export interface DomainHack {
     id: string;
@@ -22,7 +21,7 @@ function getTldMap(): Map<string, TldInfo> {
     if (!tldMapCache) {
         tldMapCache = new Map<string, TldInfo>();
         for (const item of tldsData) {
-            const ext = item.domain.toLowerCase().replace(/^\.+/, "");
+            const ext = normalizeTld(item.domain);
             tldMapCache.set(ext, item);
         }
     }
