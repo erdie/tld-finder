@@ -38,9 +38,6 @@ const ICON_PATHS: Record<string, string> = {
 
 export interface MaterialIconProps extends React.SVGAttributes<SVGSVGElement> {
     name: string;
-    filled?: boolean;
-    weight?: number;
-    size?: number | string;
     className?: string;
 }
 
@@ -50,17 +47,11 @@ export interface MaterialIconProps extends React.SVGAttributes<SVGSVGElement> {
  */
 export function MaterialIcon({
     name,
-    filled: _filled,
-    weight: _weight,
-    size,
     className,
-    style,
     ...props
 }: MaterialIconProps) {
     const path = ICON_PATHS[name];
     if (!path) return null;
-
-    const fontSize = size !== undefined ? (typeof size === "number" ? `${size}px` : size) : undefined;
 
     return (
         <svg
@@ -74,7 +65,6 @@ export function MaterialIcon({
                 "inline-block shrink-0 align-middle select-none",
                 className
             )}
-            style={fontSize ? { fontSize, ...style } : style}
             {...props}
         >
             <path d={path} />
