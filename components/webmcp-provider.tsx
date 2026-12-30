@@ -2,6 +2,22 @@
 
 import { useEffect } from "react";
 import type { TLD } from "@/data/tlds";
+import type { LookupProtocol } from "@/lib/rdap";
+import { getErrorMessage } from "@/lib/utils";
+
+interface ModelContextTool<TArgs = Record<string, unknown>> {
+    name: string;
+    description: string;
+    inputSchema: Record<string, unknown>;
+    execute: (args?: TArgs) => Promise<{
+        content: Array<{ type: string; text: string }>;
+        isError?: boolean;
+    }>;
+}
+
+interface ModelContext {
+    registerTool: <TArgs = Record<string, unknown>>(tool: ModelContextTool<TArgs>) => void;
+}
 
 function filterTldsInternal(
     allTlds: TLD[],
@@ -41,7 +57,9 @@ export function WebMCPProvider() {
     useEffect(() => {
         if (typeof window === "undefined") return;
 
-        const ctx = (document as any).modelContext || (navigator as any).modelContext;
+        const ctx =
+            (document as Document & { modelContext?: ModelContext }).modelContext ||
+            (navigator as Navigator & { modelContext?: ModelContext }).modelContext;
         if (!ctx || typeof ctx.registerTool !== "function") return;
 
         try {
@@ -110,7 +128,7 @@ export function WebMCPProvider() {
                     },
                     required: ["domain"]
                 },
-                execute: async (args: { domain: string; protocol?: "auto" | "rdap" | "whois" }) => {
+                execute: async (args: { domain: string; protocol?: LookupProtocol } = { domain: "" }) => {
                     const { domain, protocol = "auto" } = args;
                     try {
                         const res = await fetch(`/api/whois?domain=${encodeURIComponent(domain)}&protocol=${protocol}`);
@@ -123,12 +141,12 @@ export function WebMCPProvider() {
                                 }
                             ]
                         };
-                    } catch (err: any) {
+                    } catch (err: unknown) {
                         return {
                             content: [
                                 {
                                     type: "text",
-                                    text: JSON.stringify({ error: err.message || "Failed to query domain WHOIS/RDAP" }, null, 2)
+                                    text: JSON.stringify({ error: getErrorMessage(err, "Failed to query domain WHOIS/RDAP") }, null, 2)
                                 }
                             ],
                             isError: true
@@ -151,7 +169,7 @@ export function WebMCPProvider() {
                     },
                     required: ["keyword"]
                 },
-                execute: async (args: { keyword: string }) => {
+                execute: async (args: { keyword: string } = { keyword: "" }) => {
                     const { keyword } = args;
                     const { generateDomainHacks } = await import("@/lib/domain-hacks");
                     const hacks = generateDomainHacks(keyword);
