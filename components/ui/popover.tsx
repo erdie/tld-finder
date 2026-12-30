@@ -4,6 +4,14 @@ import * as React from "react"
 import { createPortal } from "react-dom"
 import { cn } from "@/lib/utils"
 
+function assignRef<T>(ref: React.Ref<T> | undefined, value: T | null) {
+    if (typeof ref === "function") {
+        ref(value)
+    } else if (ref) {
+        (ref as React.MutableRefObject<T | null>).current = value
+    }
+}
+
 interface PopoverContextType {
     open: boolean
     setOpen: (open: boolean) => void
@@ -89,27 +97,31 @@ interface PopoverTriggerProps extends React.HTMLAttributes<HTMLElement> {
     children: React.ReactNode
 }
 
+type TriggerChildProps = React.HTMLAttributes<HTMLElement> & {
+    ref?: React.Ref<HTMLElement>
+}
+
 const PopoverTrigger = React.forwardRef<HTMLElement, PopoverTriggerProps>(
     ({ asChild, children, className, ...props }, ref) => {
         const context = React.useContext(PopoverContext)
 
-        const handleClick = (e: React.MouseEvent) => {
+        const handleClick = (e: React.MouseEvent<HTMLElement>) => {
             e.stopPropagation()
             context?.setOpen(!context.open)
         }
 
-        if (asChild && React.isValidElement(children)) {
-            return React.cloneElement(children as React.ReactElement<any>, {
-                ref: (node: any) => {
-                    if (context?.triggerRef) (context.triggerRef as any).current = node
-                    if (typeof ref === "function") ref(node)
-                    else if (ref) (ref as any).current = node
+        if (asChild && React.isValidElement<TriggerChildProps>(children)) {
+            const childOnClick = children.props.onClick
+            return React.cloneElement(children, {
+                ref: (node: HTMLElement | null) => {
+                    assignRef(context?.triggerRef, node)
+                    assignRef(ref, node)
                 },
-                onClick: (e: React.MouseEvent) => {
-                    (children.props as any)?.onClick?.(e)
+                onClick: (e: React.MouseEvent<HTMLElement>) => {
+                    childOnClick?.(e)
                     handleClick(e)
                 },
-                className: cn((children.props as any)?.className, className),
+                className: cn(children.props.className, className),
                 ...props,
             })
         }
@@ -118,9 +130,8 @@ const PopoverTrigger = React.forwardRef<HTMLElement, PopoverTriggerProps>(
             <button
                 type="button"
                 ref={(node) => {
-                    if (context?.triggerRef) (context.triggerRef as any).current = node
-                    if (typeof ref === "function") ref(node)
-                    else if (ref) (ref as any).current = node
+                    assignRef(context?.triggerRef, node)
+                    assignRef(ref, node)
                 }}
                 onClick={handleClick}
                 className={cn("inline-flex items-center justify-center", className)}
@@ -133,13 +144,7 @@ const PopoverTrigger = React.forwardRef<HTMLElement, PopoverTriggerProps>(
 )
 PopoverTrigger.displayName = "PopoverTrigger"
 
-const PopoverAnchor = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
-    ({ className, ...props }, ref) => <div ref={ref} className={className} {...props} />
-)
-PopoverAnchor.displayName = "PopoverAnchor"
-
 interface PopoverContentProps extends React.HTMLAttributes<HTMLDivElement> {
-    align?: "start" | "center" | "end"
     side?: "top" | "bottom" | "left" | "right"
     sideOffset?: number
     collisionPadding?: number
@@ -149,7 +154,6 @@ const PopoverContent = React.forwardRef<HTMLDivElement, PopoverContentProps>(
     (
         {
             className,
-            align = "center",
             side = "top",
             sideOffset = 8,
             collisionPadding = 16,
@@ -184,24 +188,21 @@ const PopoverContent = React.forwardRef<HTMLDivElement, PopoverContentProps>(
             const fitsAbove = triggerRect.top - estimatedHeight - sideOffset >= collisionPadding
             const fitsBelow = triggerRect.bottom + estimatedHeight + sideOffset <= viewportHeight - collisionPadding
 
-            let placedSide: "top" | "bottom" = side === "top" ? (fitsAbove || !fitsBelow ? "top" : "bottom") : (fitsBelow || !fitsAbove ? "bottom" : "top")
+            const placedSide: "top" | "bottom" = side === "top" ? (fitsAbove || !fitsBelow ? "top" : "bottom") : (fitsBelow || !fitsAbove ? "bottom" : "top")
 
-            let top = 0
-            if (placedSide === "top") {
-                top = triggerRect.top - sideOffset
-            } else {
-                top = triggerRect.bottom + sideOffset
-            }
+            const top = placedSide === "top"
+                ? triggerRect.top - sideOffset
+                : triggerRect.bottom + sideOffset
 
             // Horizontal position: anchor at trigger center
-            let targetLeft = triggerRect.left + triggerRect.width / 2
+            const targetLeft = triggerRect.left + triggerRect.width / 2
 
             // Target popover max width on mobile vs desktop
             const popoverWidth = Math.min(viewportWidth - collisionPadding * 2, 420)
             const halfWidth = popoverWidth / 2
 
             // Clamp so popover center never pushes edges off screen
-            let clampedLeft = Math.max(
+            const clampedLeft = Math.max(
                 collisionPadding + halfWidth,
                 Math.min(targetLeft, viewportWidth - collisionPadding - halfWidth)
             )
@@ -244,9 +245,8 @@ const PopoverContent = React.forwardRef<HTMLDivElement, PopoverContentProps>(
                 {/* Popover Content Card */}
                 <div
                     ref={(node) => {
-                        if (context.contentRef) (context.contentRef as any).current = node
-                        if (typeof ref === "function") ref(node)
-                        else if (ref) (ref as any).current = node
+                        assignRef(context.contentRef, node)
+                        assignRef(ref, node)
                     }}
                     role="dialog"
                     aria-modal="true"
@@ -294,9 +294,4 @@ const PopoverClose = React.forwardRef<HTMLButtonElement, React.ButtonHTMLAttribu
 )
 PopoverClose.displayName = "PopoverClose"
 
-const PopoverArrow = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
-    ({ className, ...props }, ref) => null
-)
-PopoverArrow.displayName = "PopoverArrow"
-
-export { Popover, PopoverTrigger, PopoverContent, PopoverAnchor, PopoverClose, PopoverArrow }
+export { Popover, PopoverTrigger, PopoverContent, PopoverClose }
