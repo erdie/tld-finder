@@ -1,4 +1,5 @@
 import detailsDataRaw from './iana-tld-details.json' with { type: 'json' };
+import { normalizeTld } from '@/lib/utils';
 
 export interface NameServerInfo {
     host: string;
@@ -27,15 +28,10 @@ const detailsMap = new Map<string, TLDDetail>();
 
 for (const item of detailsList) {
     if (item && item.domain) {
-        detailsMap.set(item.domain.toLowerCase().replace(/^\./, ''), item);
+        detailsMap.set(normalizeTld(item.domain), item);
     }
 }
 
 export function getTldDetail(domain: string): TLDDetail | null {
-    const clean = domain.toLowerCase().replace(/^\./, '');
-    return detailsMap.get(clean) || null;
-}
-
-export function getAllTldDetails(): TLDDetail[] {
-    return detailsList;
+    return detailsMap.get(normalizeTld(domain)) || null;
 }
