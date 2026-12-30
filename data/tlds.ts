@@ -1,4 +1,5 @@
 import tldData from './iana-tld.json';
+import { normalizeTld } from '@/lib/utils';
 
 export interface TLD {
     domain: string;
@@ -24,10 +25,10 @@ export function getTldByDomain(domain: string): TLD | undefined {
     if (!tldMapCache) {
         tldMapCache = new Map<string, TLD>();
         for (const t of tlds) {
-            tldMapCache.set(t.domain.toLowerCase().replace(/^\./, ''), t);
+            tldMapCache.set(normalizeTld(t.domain), t);
         }
     }
-    return tldMapCache.get(domain.toLowerCase().replace(/^\./, ''));
+    return tldMapCache.get(normalizeTld(domain));
 }
 
 export function getTldCounts(): TldCounts {
