@@ -1,3 +1,7 @@
+import { normalizeTld } from "@/lib/utils";
+
+export type LookupProtocol = "auto" | "rdap" | "whois";
+
 export interface RdapParsed {
     domainName: string;
     registrar: string | null;
@@ -9,13 +13,20 @@ export interface RdapParsed {
     entities?: Array<{ role: string; name: string }>;
 }
 
-export interface RdapResult {
+export type DomainLookupParsed = RdapParsed;
+
+export interface DomainLookupResult {
     domain: string;
-    protocol: "rdap";
+    protocol: "rdap" | "whois";
     isRegistered: boolean;
-    parsed: RdapParsed;
+    parsed: DomainLookupParsed;
     raw: string;
     rdapUrl?: string;
+    fallbackFromRdap?: boolean;
+}
+
+export interface RdapResult extends DomainLookupResult {
+    protocol: "rdap";
 }
 
 /**
@@ -23,7 +34,7 @@ export interface RdapResult {
  * Uses rdap.org bootstrap redirect service or direct RDAP servers.
  */
 export async function queryRdap(domain: string): Promise<RdapResult> {
-    const cleanDomain = domain.trim().replace(/^\.+/, "").toLowerCase();
+    const cleanDomain = normalizeTld(domain);
     const rdapUrl = `https://rdap.org/domain/${encodeURIComponent(cleanDomain)}`;
 
     const response = await fetch(rdapUrl, {
