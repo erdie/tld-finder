@@ -5,6 +5,14 @@ import { createPortal } from "react-dom"
 import { MaterialIcon } from "@/components/ui/material-icon"
 import { cn } from "@/lib/utils"
 
+function assignRef<T>(ref: React.Ref<T> | undefined, value: T | null) {
+    if (typeof ref === "function") {
+        ref(value)
+    } else if (ref) {
+        (ref as React.MutableRefObject<T | null>).current = value
+    }
+}
+
 interface SelectContextType {
     value: string
     onValueChange: (value: string) => void
@@ -49,17 +57,6 @@ function Select({
     const isOpenControlled = controlledOpen !== undefined
     const isOpen = isOpenControlled ? controlledOpen : uncontrolledOpen
 
-    const handleValueChange = React.useCallback(
-        (newValue: string) => {
-            if (!isValueControlled) {
-                setUncontrolledValue(newValue)
-            }
-            onValueChange?.(newValue)
-            handleOpenChange(false)
-        },
-        [isValueControlled, onValueChange]
-    )
-
     const handleOpenChange = React.useCallback(
         (next: boolean) => {
             if (!isOpenControlled) {
@@ -68,6 +65,17 @@ function Select({
             onOpenChange?.(next)
         },
         [isOpenControlled, onOpenChange]
+    )
+
+    const handleValueChange = React.useCallback(
+        (newValue: string) => {
+            if (!isValueControlled) {
+                setUncontrolledValue(newValue)
+            }
+            onValueChange?.(newValue)
+            handleOpenChange(false)
+        },
+        [isValueControlled, onValueChange, handleOpenChange]
     )
 
     const registerLabel = React.useCallback((val: string, node: React.ReactNode) => {
@@ -129,11 +137,6 @@ function Select({
     )
 }
 
-const SelectGroup = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
-    ({ className, ...props }, ref) => <div ref={ref} className={className} {...props} />
-)
-SelectGroup.displayName = "SelectGroup"
-
 interface SelectValueProps extends React.HTMLAttributes<HTMLSpanElement> {
     placeholder?: string
 }
@@ -168,9 +171,8 @@ const SelectTrigger = React.forwardRef<
             role="combobox"
             aria-expanded={context?.open}
             ref={(node) => {
-                if (context?.triggerRef) (context.triggerRef as any).current = node
-                if (typeof ref === "function") ref(node)
-                else if (ref) (ref as any).current = node
+                assignRef(context?.triggerRef, node)
+                assignRef(ref, node)
             }}
             onClick={(e) => {
                 e.stopPropagation()
@@ -204,8 +206,8 @@ interface Coords {
 
 const SelectContent = React.forwardRef<
     HTMLDivElement,
-    React.HTMLAttributes<HTMLDivElement> & { position?: "popper" | "item-aligned" }
->(({ className, children, position = "popper", style, ...props }, ref) => {
+    React.HTMLAttributes<HTMLDivElement>
+>(({ className, children, style, ...props }, ref) => {
     const context = React.useContext(SelectContext)
     const [mounted, setMounted] = React.useState(false)
     const [coords, setCoords] = React.useState<Coords | null>(null)
@@ -258,9 +260,8 @@ const SelectContent = React.forwardRef<
     return createPortal(
         <div
             ref={(node) => {
-                if (context.contentRef) (context.contentRef as any).current = node
-                if (typeof ref === "function") ref(node)
-                else if (ref) (ref as any).current = node
+                assignRef(context.contentRef, node)
+                assignRef(ref, node)
             }}
             style={{
                 position: "fixed",
@@ -284,18 +285,6 @@ const SelectContent = React.forwardRef<
     )
 })
 SelectContent.displayName = "SelectContent"
-
-const SelectLabel = React.forwardRef<
-    HTMLDivElement,
-    React.HTMLAttributes<HTMLDivElement>
->(({ className, ...props }, ref) => (
-    <div
-        ref={ref}
-        className={cn("px-3 py-1.5 text-xs font-bold text-muted-foreground uppercase tracking-wider", className)}
-        {...props}
-    />
-))
-SelectLabel.displayName = "SelectLabel"
 
 interface SelectItemProps extends React.HTMLAttributes<HTMLDivElement> {
     value: string
@@ -344,39 +333,10 @@ const SelectItem = React.forwardRef<HTMLDivElement, SelectItemProps>(
 )
 SelectItem.displayName = "SelectItem"
 
-const SelectSeparator = React.forwardRef<
-    HTMLDivElement,
-    React.HTMLAttributes<HTMLDivElement>
->(({ className, ...props }, ref) => (
-    <div
-        ref={ref}
-        className={cn("-mx-1 my-1 h-px bg-outline-variant/40", className)}
-        {...props}
-    />
-))
-SelectSeparator.displayName = "SelectSeparator"
-
-const SelectScrollUpButton = React.forwardRef<
-    HTMLDivElement,
-    React.HTMLAttributes<HTMLDivElement>
->(({ className, ...props }, ref) => null)
-SelectScrollUpButton.displayName = "SelectScrollUpButton"
-
-const SelectScrollDownButton = React.forwardRef<
-    HTMLDivElement,
-    React.HTMLAttributes<HTMLDivElement>
->(({ className, ...props }, ref) => null)
-SelectScrollDownButton.displayName = "SelectScrollDownButton"
-
 export {
     Select,
-    SelectGroup,
     SelectValue,
     SelectTrigger,
     SelectContent,
-    SelectLabel,
     SelectItem,
-    SelectSeparator,
-    SelectScrollUpButton,
-    SelectScrollDownButton,
 }
