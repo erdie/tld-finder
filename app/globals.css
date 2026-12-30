@@ -181,65 +181,16 @@
     }
 }
 
-/* Material Design 3 Elevation Shadows - Neat Dual-Layer Ambient + Key Light */
-.m3-elevation-0 {
-    box-shadow: none;
-}
-.m3-elevation-1 {
-    box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.06), 0 1px 2px -1px rgba(0, 0, 0, 0.06);
-}
-.m3-elevation-2 {
-    box-shadow: 0 3px 8px -1px rgba(0, 0, 0, 0.08), 0 1px 3px 0 rgba(0, 0, 0, 0.06);
-}
-.m3-elevation-3 {
-    box-shadow: 0 6px 16px -2px rgba(0, 0, 0, 0.09), 0 2px 6px -1px rgba(0, 0, 0, 0.05);
-}
-.m3-elevation-4 {
-    box-shadow: 0 12px 28px -4px rgba(0, 0, 0, 0.11), 0 4px 10px -2px rgba(0, 0, 0, 0.06);
-}
-.m3-elevation-5 {
-    box-shadow: 0 20px 40px -6px rgba(0, 0, 0, 0.14), 0 8px 16px -3px rgba(0, 0, 0, 0.07);
-}
-
 /* Material Design 3 Motion Tokens & Transitions */
 :root {
     --m3-easing-emphasized: cubic-bezier(0.2, 0.0, 0, 1.0);
-    --m3-easing-emphasized-decelerate: cubic-bezier(0.05, 0.7, 0.1, 1.0);
-    --m3-easing-emphasized-accelerate: cubic-bezier(0.3, 0.0, 0.8, 0.15);
     --m3-easing-standard: cubic-bezier(0.2, 0.0, 0, 1.0);
-    --m3-easing-standard-decelerate: cubic-bezier(0.0, 0.0, 0.2, 1.0);
-    --m3-easing-standard-accelerate: cubic-bezier(0.3, 0.0, 1.0, 1.0);
 
-    --m3-duration-short1: 50ms;
-    --m3-duration-short2: 100ms;
-    --m3-duration-short3: 150ms;
-    --m3-duration-short4: 200ms;
     --m3-duration-medium1: 250ms;
     --m3-duration-medium2: 300ms;
-    --m3-duration-medium3: 350ms;
-    --m3-duration-medium4: 400ms;
-    --m3-duration-long1: 450ms;
-    --m3-duration-long2: 500ms;
-    --m3-duration-long3: 550ms;
-    --m3-duration-long4: 600ms;
 }
 
-/* Material Design 3 Interactive Elements (State Layers, Elevation & Press Feedback) */
-.m3-interactive {
-    transition: background-color var(--m3-duration-short4) var(--m3-easing-standard),
-                border-color var(--m3-duration-short4) var(--m3-easing-standard),
-                color var(--m3-duration-short4) var(--m3-easing-standard),
-                box-shadow var(--m3-duration-medium1) var(--m3-easing-standard),
-                transform var(--m3-duration-short3) var(--m3-easing-standard);
-}
-.m3-interactive:hover {
-    box-shadow: 0 3px 8px -1px rgba(0, 0, 0, 0.08), 0 1px 3px 0 rgba(0, 0, 0, 0.06);
-}
-.m3-interactive:active {
-    transform: scale(0.97);
-    box-shadow: none;
-}
-
+/* Material Design 3 Interactive Cards & Deferred Rendering */
 .m3-card-interactive {
     transition: transform var(--m3-duration-medium1) var(--m3-easing-emphasized),
                 box-shadow var(--m3-duration-medium2) var(--m3-easing-emphasized),
@@ -259,24 +210,6 @@
 }
 .m3-card-interactive:active {
     transform: scale(0.99) translateY(0);
-}
-
-.m3-transition {
-    transition: all var(--m3-duration-medium1) var(--m3-easing-standard);
-}
-
-.m3-transition-colors {
-    transition: background-color var(--m3-duration-medium2) var(--m3-easing-standard),
-                border-color var(--m3-duration-medium2) var(--m3-easing-standard),
-                color var(--m3-duration-medium2) var(--m3-easing-standard),
-                box-shadow var(--m3-duration-medium2) var(--m3-easing-standard);
-}
-
-.m3-press-scale {
-    transition: transform var(--m3-duration-short3) var(--m3-easing-standard);
-}
-.m3-press-scale:active {
-    transform: scale(0.96);
 }
 
 /* Custom scrollbars for code/raw payload blocks */
